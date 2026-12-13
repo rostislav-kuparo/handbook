@@ -242,10 +242,21 @@ class TexReader {
   }
 }
 
-/** Fraction parts and roots over more than one symbol get brackets: (a+b)/2, √(x+1). */
+/** Whether the text is one bracketed group: (a+b), but not (x−1)(x+1) or (a)−(b). */
+function inBrackets(text: string): boolean {
+  if (!text.startsWith('(') || !text.endsWith(')')) return false;
+  let depth = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '(') depth++;
+    else if (text[i] === ')' && --depth === 0) return i === text.length - 1;
+  }
+  return false;
+}
+
+/** Fraction parts and roots over more than one symbol get brackets: (a+b)/2, √(x+1), ((x−1)(x+1))/2. */
 function wrapped(runs: MathRun[], script?: ScriptKind): MathRun[] {
   const text = runs.map((r) => r.text).join('').trim();
-  if ([...text].length <= 1 || /^[\p{L}\p{N}.,]+$/u.test(text) || /^\(.*\)$/.test(text)) return runs;
+  if ([...text].length <= 1 || /^[\p{L}\p{N}.,]+$/u.test(text) || inBrackets(text)) return runs;
   return [{ text: '(', script }, ...runs, { text: ')', script }];
 }
 

@@ -1,9 +1,10 @@
 // The pieces the «На столе» dialog is built of: floating over the photo, in
 // the look of the rest of the app (cards, pills, icon buttons, hints behind «?»).
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CloseIcon } from '../ui/icons';
 import type { Photo } from './photo';
+import { Help } from '../ui/kit';
+import { glideBy } from '../ui/smoothScroll';
 
 /** About how long is left, in words. */
 const timeLeft = (sec: number) => (sec < 50 ? `ещё около ${Math.max(5, Math.ceil(sec / 5) * 5)} с` : `ещё около ${Math.max(1, Math.round(sec / 60))} мин`);
@@ -30,33 +31,9 @@ export function LayoutProgress({ part, left }: { part: number; left: number | nu
  * A «?» that shows its text on hover or focus; `side`: where the text opens.
  * The text floats over everything (a scrolling card must not cut it off).
  */
-export function Hint({ children, side = 'left', mark = '?' }: { children: ReactNode; side?: 'left' | 'right' | 'below'; mark?: string }) {
-  const ref = useRef<HTMLButtonElement>(null);
-  const [at, setAt] = useState<DOMRect | null>(null);
-  const show = () => ref.current && setAt(ref.current.getBoundingClientRect());
-  const hide = () => setAt(null);
-  const top = (y: number) => Math.max(8, Math.min(y, window.innerHeight - 240));
-  const place: CSSProperties | null = !at
-    ? null
-    : side === 'left'
-      ? { top: top(at.top - 8), right: window.innerWidth - at.left + 8 }
-      : side === 'right'
-        ? { top: top(at.top - 8), left: at.right + 8 }
-        : { top: at.bottom + 8, left: Math.max(150, Math.min(at.left + at.width / 2, window.innerWidth - 150)), transform: 'translateX(-50%)' };
-  return (
-    <span className="desk-hint-q">
-      <button type="button" ref={ref} className="desk-q" aria-label="Подсказка" onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide}>
-        {mark}
-      </button>
-      {place &&
-        createPortal(
-          <span className="desk-pop" role="tooltip" style={place}>
-            {children}
-          </span>,
-          document.body,
-        )}
-    </span>
-  );
+export function Hint({ children }: { children: ReactNode; side?: 'left' | 'right' | 'below'; mark?: string }) {
+  // The app's one «?» (a click opens it), the same as in every other window.
+  return <Help>{children}</Help>;
 }
 
 /** A part of the settings card: its title, a «?» with what it is about, its controls. */
@@ -74,14 +51,55 @@ export function Section({ title, hint, children, aside }: { title: string; hint?
 }
 
 /** A segmented switch of the app (`.pill`). */
-export function Pill<T extends string | number | null>({ value, options, onChange, wrap }: { value: T; options: [T, ReactNode, string?][]; onChange: (v: T) => void; wrap?: boolean }) {
-  return (
-    <div className={`pill small desk-pill ${wrap ? 'wrap' : ''}`}>
-      {options.map(([v, label, title]) => (
-        <button key={String(v)} type="button" className={v === value ? 'on' : ''} title={title} onClick={() => onChange(v)}>
-          {label}
+export function Pill<T extends string | number | null>({
+  value,
+  options,
+  onChange,
+  wrap,
+  label,
+}: {
+  value: T;
+  options: [T, ReactNode, string?][];
+  onChange: (v: T) => void;
+  wrap?: boolean;
+  /** The setting's name over the buttons. */
+  label?: ReactNode;
+}) {
+  // Big buttons of equal width; what each option means goes into one «?».
+  const explained = options.filter(([, , help]) => help);
+  const help =
+    explained.length > 0 ? (
+      <dl>
+        {explained.map(([v, name, text]) => (
+          <div key={String(v)}>
+            <dt>{name}</dt>
+            <dd>{text}</dd>
+          </div>
+        ))}
+      </dl>
+    ) : null;
+  const buttons = (
+    <div
+      className={`choice small desk-pill ${wrap ? 'multi' : ''}`}
+      role="radiogroup"
+      style={wrap ? undefined : { gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
+    >
+      {options.map(([v, name]) => (
+        <button key={String(v)} type="button" role="radio" aria-checked={v === value} className={v === value ? 'on' : ''} onClick={() => onChange(v)}>
+          {name}
         </button>
       ))}
+    </div>
+  );
+  return (
+    <div className="field">
+      {(label || help) && (
+        <div className="field-head">
+          {label && <span className="field-name">{label}</span>}
+          {help && <Help>{help}</Help>}
+        </div>
+      )}
+      {buttons}
     </div>
   );
 }
@@ -185,7 +203,7 @@ export function PhotoStrip({
     const wheel = (e: WheelEvent) => {
       if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
       e.preventDefault();
-      el.scrollLeft += e.deltaY;
+      glideBy(el, e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY, 0);
     };
     el.addEventListener('wheel', wheel, { passive: false });
     return () => el.removeEventListener('wheel', wheel);

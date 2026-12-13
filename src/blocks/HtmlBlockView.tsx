@@ -1,5 +1,6 @@
 import { NodeViewWrapper, type NodeViewProps } from '@tiptap/react';
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { getHandwriting, useHandwriting } from '../engine/handwriting';
 import { CodeEditor } from './CodeEditor';
 import type { HtmlBlockAttrs } from './HtmlBlock';
@@ -20,6 +21,7 @@ import { DrawPenContext, SketchFigure } from '../sketch/SketchFigure';
 import { DrawPenPicker } from '../sketch/DrawPenPicker';
 import { SketchHelp } from '../sketch/SketchHelp';
 import { SketchPanel, type PickKind } from '../sketch/SketchPanel';
+import { Help, Toggle } from '../ui/kit';
 
 const MAX_DATA_BYTES = 500_000;
 
@@ -408,10 +410,10 @@ export function HtmlBlockView({ node, editor, getPos, updateAttributes, deleteNo
                 <button className="btn small" onClick={() => setDraftCode(attrs.code)} disabled={draftCode === attrs.code}>
                   Отменить правки
                 </button>
-                <span className="muted small">
-                  Блок работает в песочнице: без доступа к редактору и сети. API: block.data, block.setData(),
-                  block.onData(), block.onFont().
-                </span>
+                <Help>
+                  Блок работает в песочнице: без доступа к редактору и сети. API: block.data, block.setData(), block.onData(),
+                  block.onFont().
+                </Help>
               </div>
             </>
           ) : (
@@ -421,14 +423,15 @@ export function HtmlBlockView({ node, editor, getPos, updateAttributes, deleteNo
                 {dataError ? (
                   <span className="error small">JSON: {dataError}</span>
                 ) : (
-                  <span className="muted small">Изменения применяются сразу. Ctrl+Z в документе откатывает их.</span>
+                  <Help>Изменения применяются сразу. Ctrl+Z в документе откатывает их.</Help>
                 )}
               </div>
             </>
           )}
         </SideEditor>
       )}
-      {help && <SketchHelp onClose={() => setHelp(false)} onInsert={insertIntoSketch} />}
+      {/* On the page itself, not in the zoomed stack of sheets (see zoom.ts). */}
+      {help && createPortal(<SketchHelp onClose={() => setHelp(false)} onInsert={insertIntoSketch} />, document.body)}
       {picking && onBlank && (
         <BlankPicker
           on={onBlank}
@@ -467,12 +470,13 @@ function PenMenu({ pen, onChange }: { pen: Record<string, unknown> | null; onCha
       </button>
       {open && (
         <div className="menu-items pen-menu">
-          <label className="check inline small">
-            <input type="checkbox" checked={pen === null} onChange={(e) => onChange(e.target.checked ? null : { ...value })} />
-            Как во всём документе
-          </label>
+          <Toggle
+            label="Как во всём документе"
+            help="Перо для всех чертежей документа настраивается в меню «Лист»."
+            checked={pen === null}
+            onChange={(same) => onChange(same ? null : { ...value })}
+          />
           <DrawPenPicker value={value} textInk={textInk} onChange={(next) => onChange({ ...next })} />
-          <p className="muted small">Для всех чертежей документа — в меню «Лист».</p>
         </div>
       )}
     </div>

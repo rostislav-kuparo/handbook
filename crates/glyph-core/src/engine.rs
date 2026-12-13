@@ -250,6 +250,16 @@ impl EngineCore {
             }
         }
         if self.style.derive {
+            // Twins written both ways: each takes the variants of both.
+            for &(a, b) in derive::TWINS {
+                if let (Some((sa, pa, None)), Some((sb, pb, None))) = (next.get(a), next.get(b)) {
+                    let (sa, sb) = (*sa, *sb);
+                    let both_a: Vec<Prepared> = pa.iter().chain(pb.iter()).cloned().collect();
+                    let both_b: Vec<Prepared> = pb.iter().chain(pa.iter()).cloned().collect();
+                    next.insert(a.to_string(), (mix(sa, sb), both_a, None));
+                    next.insert(b.to_string(), (mix(sb, sa), both_b, None));
+                }
+            }
             for &(target, source, kind) in derive::RULES {
                 if next.contains_key(target) {
                     continue;
@@ -1184,6 +1194,30 @@ mod tests {
         // Layout-only style changes keep the cache.
         e.set_style(Style { sag: 0.9, line_jitter: 0.9, ..Style::default() });
         assert!(e.keys["м"].cached.is_some());
+    }
+
+    #[test]
+    fn twins_copy_both_ways_and_share_variants() {
+        let mut e = EngineCore::new();
+        // Only the Latin «o»: Cyrillic «о» is copied from it, and the capitals follow.
+        e.set_samples(vec![wave_sample("1", "o", 250.0, false)]);
+        let derived: Vec<String> = e.info().derived.into_iter().map(|d| d.key).collect();
+        for k in ["о", "О", "O"] {
+            assert!(derived.iter().any(|d| d == k), "{k} derived: {derived:?}");
+        }
+        // Both written: each uses the variants of both, and stays the user's own.
+        e.set_samples(vec![wave_sample("1", "o", 250.0, false), wave_sample("2", "о", 260.0, false), wave_sample("3", "о", 270.0, false)]);
+        assert_eq!(e.keys["o"].prepared.len(), 3);
+        assert_eq!(e.keys["о"].prepared.len(), 3);
+        assert!(e.keys["o"].derived_from.is_none() && e.keys["о"].derived_from.is_none());
+        // A disputed pair is never merged: т and m stay as written.
+        e.set_samples(vec![wave_sample("1", "т", 250.0, true), wave_sample("2", "m", 250.0, true)]);
+        assert_eq!(e.keys["т"].prepared.len(), 1);
+        assert_eq!(e.keys["m"].prepared.len(), 1);
+        // Without derivation the twins keep only their own ink.
+        e.set_samples(vec![wave_sample("1", "o", 250.0, false), wave_sample("2", "о", 260.0, false)]);
+        e.set_style(Style { derive: false, ..Style::default() });
+        assert_eq!(e.keys["o"].prepared.len(), 1);
     }
 
     #[test]

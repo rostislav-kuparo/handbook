@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { useState, type ReactNode } from 'react';
+import { Modal } from '../ui/kit';
 import pkg from '../../package.json';
 import { copyText } from '../util/clipboard';
 
@@ -12,24 +12,10 @@ export const HELP_EVENT = 'handbook:help';
 export const openHelp = (which: HelpId | 'sketch') => window.dispatchEvent(new CustomEvent(HELP_EVENT, { detail: which }));
 
 function Dialog({ title, onClose, children, narrow }: { title: string; onClose: () => void; children: ReactNode; narrow?: boolean }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-  return createPortal(
-    <div className="sketch-help-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`sketch-help help-dialog ${narrow ? 'narrow' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
-        <header className="sketch-help-top">
-          <h2>{title}</h2>
-          <button className="sketch-help-close" onClick={onClose} aria-label="Закрыть">
-            ✕
-          </button>
-        </header>
-        <div className="sketch-help-body">{children}</div>
-      </div>
-    </div>,
-    document.body,
+  return (
+    <Modal title={title} onClose={onClose} width={narrow ? 520 : 760} className="help-modal">
+      {children}
+    </Modal>
   );
 }
 

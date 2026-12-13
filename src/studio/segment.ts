@@ -67,16 +67,85 @@ export function writingSlant(strokes: Stroke[]): number {
   return 0;
 }
 
+/** A run of sheared x with no ink between two words. */
+interface Gap {
+  left: number;
+  right: number;
+}
+
+/** Empty spans between the ink, in sheared x (pen lifts with no stroke above or below). */
+function inkGaps(strokes: InkPoint[][]): Gap[] {
+  const spans = strokes
+    .filter((s) => s.length > 0)
+    .map((s) => [Math.min(...s.map((p) => p.x)), Math.max(...s.map((p) => p.x))] as const)
+    .sort((a, b) => a[0] - b[0]);
+  const gaps: Gap[] = [];
+  let reach = spans.length ? spans[0][1] : 0;
+  for (const [lo, hi] of spans.slice(1)) {
+    if (lo > reach + 15) gaps.push({ left: reach, right: lo });
+    reach = Math.max(reach, hi);
+  }
+  return gaps;
+}
+
 /**
- * Initial boundaries, slanted like the handwriting: equal widths, then each
- * moved to the emptiest spot nearby (a pen lift or a thin join). Measured in
- * "sheared" coordinates u = x − lean·y, where slanted lines are vertical.
+ * Which gaps separate the words: the widest ones near where each word should
+ * end (by its share of the letters). `null` when there are too few gaps.
  */
-export function autoBounds(input: Stroke[], letters: number): Boundary[] {
+function wordGaps(gaps: Gap[], words: number[], xMin: number, xMax: number): Gap[] | null {
+  const need = words.length - 1;
+  if (need <= 0) return [];
+  if (gaps.length < need) return null;
+  // A word space counts as about half a letter.
+  const total = words.reduce((a, n) => a + n, 0) + need * 0.5;
+  let acc = 0;
+  const expected = words.slice(0, -1).map((n) => {
+    acc += n + 0.5;
+    return xMin + ((xMax - xMin) * (acc - 0.25)) / total;
+  });
+  const score = (g: Gap, j: number) => g.right - g.left - 0.25 * Math.abs((g.left + g.right) / 2 - expected[j]);
+  // best[j][i]: best total for the first j+1 word ends, the last one at gap i.
+  const best = expected.map(() => gaps.map(() => -Infinity));
+  const from = expected.map(() => gaps.map(() => -1));
+  for (let j = 0; j < need; j++) {
+    for (let i = j; i < gaps.length - (need - 1 - j); i++) {
+      if (j === 0) {
+        best[0][i] = score(gaps[i], 0);
+        continue;
+      }
+      for (let k = j - 1; k < i; k++) {
+        const v = best[j - 1][k] + score(gaps[i], j);
+        if (v > best[j][i]) {
+          best[j][i] = v;
+          from[j][i] = k;
+        }
+      }
+    }
+  }
+  let i = best[need - 1].indexOf(Math.max(...best[need - 1]));
+  const out: Gap[] = [];
+  for (let j = need - 1; j >= 0; j--) {
+    out.unshift(gaps[i]);
+    i = from[j][i];
+  }
+  return out;
+}
+
+/**
+ * Initial boundaries, slanted like the handwriting. Several words: first the
+ * spaces between them (the widest empty spans near where each word should
+ * be), then the letters inside each word. Inside a word: equal widths, then
+ * each moved to the emptiest spot nearby (a pen lift or a thin join).
+ * Measured in "sheared" coordinates u = x − lean·y, where slanted lines are
+ * vertical. `letters` is the letter count, or the letter count of each word.
+ */
+export function autoBounds(input: Stroke[], letters: number | number[]): Boundary[] {
+  const words = typeof letters === 'number' ? [letters] : letters.filter((n) => n > 0);
+  const count = words.reduce((a, n) => a + n, 0);
   const lean = writingSlant(input);
   const strokes = input.map((s) => s.map((p) => ({ ...p, x: p.x - lean * p.y })));
   const pts = strokes.flat();
-  if (letters < 2 || pts.length === 0) return [];
+  if (count < 2 || pts.length === 0) return [];
   const xMin = Math.min(...pts.map((p) => p.x));
   const xMax = Math.max(...pts.map((p) => p.x));
   const bin = 10;
@@ -92,24 +161,41 @@ export function autoBounds(input: Stroke[], letters: number): Boundary[] {
       for (let k = from; k <= to; k++) density[k] += ink;
     }
   }
-  const w = (xMax - xMin) / letters;
-  const bounds: number[] = [];
-  for (let k = 1; k < letters; k++) {
-    const guess = xMin + w * k;
-    let best = guess;
-    let bestD = Infinity;
-    for (let x = guess - w * 0.35; x <= guess + w * 0.35; x += bin) {
-      const i = Math.round((x - xMin) / bin);
-      // Prefer emptier columns, slightly prefer the even split.
-      const d = (density[i] ?? 0) + Math.abs(x - guess) * 0.02;
-      if (d < bestD && (bounds.length === 0 || x > bounds[bounds.length - 1] + 40)) {
-        bestD = d;
-        best = x;
+  /** n − 1 cuts splitting [lo, hi] into n letters. */
+  const split = (lo: number, hi: number, n: number): number[] => {
+    const w = (hi - lo) / n;
+    const out: number[] = [];
+    for (let k = 1; k < n; k++) {
+      const guess = lo + w * k;
+      let best = guess;
+      let bestD = Infinity;
+      for (let x = guess - w * 0.35; x <= guess + w * 0.35; x += bin) {
+        const i = Math.round((x - xMin) / bin);
+        // Prefer emptier columns, slightly prefer the even split.
+        const d = (density[i] ?? 0) + Math.abs(x - guess) * 0.02;
+        if (d < bestD && (out.length === 0 || x > out[out.length - 1] + 40)) {
+          bestD = d;
+          best = x;
+        }
       }
+      out.push(best);
     }
-    bounds.push(best);
-  }
-  return bounds.map((x) => ({ x, lean }));
+    return out;
+  };
+  const spaces = words.length > 1 ? wordGaps(inkGaps(strokes), words, xMin, xMax) : [];
+  if (!spaces) return split(xMin, xMax, count).map((x) => ({ x, lean }));
+  const cuts: number[] = [];
+  let lo = xMin;
+  words.forEach((n, j) => {
+    const space = spaces[j];
+    const hi = space ? space.left : xMax;
+    cuts.push(...split(lo, hi, n));
+    if (space) {
+      cuts.push((space.left + space.right) / 2);
+      lo = space.right;
+    }
+  });
+  return cuts.map((x) => ({ x, lean }));
 }
 
 /** Split strokes at the boundaries into pieces, each belonging to one letter. */

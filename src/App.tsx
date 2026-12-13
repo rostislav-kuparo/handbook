@@ -106,6 +106,14 @@ export function App() {
     setTab(t);
     void setSetting('app.tab', t);
   };
+  // The page on screen follows the tab after the old one has faded out; the new one fades in.
+  const [shown, setShown] = useState<Tab>(tab);
+  const leaving = shown !== tab;
+  useEffect(() => {
+    if (!leaving) return;
+    const t = window.setTimeout(() => setShown(tab), 120);
+    return () => window.clearTimeout(t);
+  }, [tab, leaving]);
 
   useEffect(() => {
     const onShow = () => go('docs');
@@ -173,7 +181,9 @@ export function App() {
   return (
     <div className="app">
       <TitleBar run={run} checked={checked} />
-      {tab === 'docs' ? <Documents /> : <Studio />}
+      <div key={shown} className={`page-fade${leaving ? ' leaving' : ''}`}>
+        {shown === 'docs' ? <Documents /> : <Studio />}
+      </div>
       <nav className="tabs pill float no-print" role="tablist">
         <button role="tab" aria-selected={tab === 'docs'} className={tab === 'docs' ? 'on' : ''} onClick={() => go('docs')}>
           Документы

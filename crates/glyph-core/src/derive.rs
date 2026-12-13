@@ -4,7 +4,8 @@
 //! * diacritics: й = и + breve, ё = е + two dots (and capitals);
 //! * Ukrainian: і ↔ Latin i, ї = і with two dots instead of one, є = с + a middle bar;
 //! * capitals whose cursive form is an enlarged lowercase: О С Х З Э;
-//! * Latin letters that look exactly like Cyrillic ones (a c e o p x y, A B C E H K M O P T X);
+//! * Latin letters that look exactly like Cyrillic ones, both ways (a c e o p x y, A B C E H K M O P T X),
+//!   and twins written both ways share their variants (`TWINS`);
 //! * Greek letters that look like Cyrillic or Latin ones (Π = П, Φ = Ф, Γ = Г, Α Β Ε Η Κ Μ Ο Ρ Τ Χ …);
 //! * punctuation and math signs drawn with the user's pen: . , - — : ; ! ? + − = × < ≤ ≠ ≈ ° ⊥ ∥ ∠ → ∞ √ …
 //!
@@ -26,8 +27,37 @@ pub enum Kind {
     Bar { cap: bool },
 }
 
+/// Cyrillic and Latin letters with the same handwritten form. When both are
+/// written, each takes the variants of both (more variety from the same ink);
+/// when only one is, the other is copied from it (see `RULES`). Pairs that
+/// many people write differently — т/m, и/u, п/n, д/g, ь/b, Т/T, у/y — are
+/// left out: those are only ever copied when the other one is missing.
+pub const TWINS: &[(&str, &str)] = &[
+    ("а", "a"), ("с", "c"), ("е", "e"), ("о", "o"), ("р", "p"), ("х", "x"), ("і", "i"),
+    ("А", "A"), ("В", "B"), ("С", "C"), ("Е", "E"), ("Н", "H"), ("К", "K"), ("М", "M"),
+    ("О", "O"), ("Р", "P"), ("Х", "X"), ("І", "I"),
+];
+
 /// (target, source, how). Order matters: later rules may use earlier results.
 pub const RULES: &[(&str, &str, Kind)] = &[
+    // Cyrillic from Latin twins first, so the rules below can build on them
+    // (a written Latin «o» gives «о», and from it the capital «О»).
+    ("а", "a", Kind::Copy),
+    ("с", "c", Kind::Copy),
+    ("е", "e", Kind::Copy),
+    ("о", "o", Kind::Copy),
+    ("р", "p", Kind::Copy),
+    ("х", "x", Kind::Copy),
+    ("А", "A", Kind::Copy),
+    ("В", "B", Kind::Copy),
+    ("С", "C", Kind::Copy),
+    ("Е", "E", Kind::Copy),
+    ("Н", "H", Kind::Copy),
+    ("К", "K", Kind::Copy),
+    ("М", "M", Kind::Copy),
+    ("О", "O", Kind::Copy),
+    ("Р", "P", Kind::Copy),
+    ("Х", "X", Kind::Copy),
     ("О", "о", Kind::Capital),
     ("С", "с", Kind::Capital),
     ("Х", "х", Kind::Capital),

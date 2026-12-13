@@ -4,6 +4,7 @@ import type { Occupancy } from '../blank/occupancy';
 import { DrawPenContext } from '../sketch/SketchFigure';
 import { LINE_HEIGHT_EM } from './layout';
 import { DEFAULT_PAGE, geometry, stackHeight, type DrawPen, type Geometry, type PaperStyle } from './page';
+import { ZoomBox, zoomedStyle } from './ZoomBox';
 
 /** A blank's picture on the first sheet: the blank, where it lies (sheet px) and what to show. */
 export interface BlankOnSheet {
@@ -133,9 +134,11 @@ export function Paper({
     <PageContext.Provider value={geo}>
       <BlankContext.Provider value={blank ?? null}>
       <DrawPenContext.Provider value={drawPen}>
+      <ZoomBox zoom={zoom} width={geo.sheet.w}>
       <div
         className={`paper-stack ${blank ? 'on-blank' : ''}`}
-        style={{ ...paperVars(fontSize, ink), width: geo.sheet.w, height: stackHeight(pages, geo.pitch), zoom: zoom === 1 ? undefined : zoom }}
+        data-zoom={zoom}
+        style={{ ...paperVars(fontSize, ink), width: geo.sheet.w, height: stackHeight(pages, geo.pitch), ...zoomedStyle(zoom) }}
         onMouseDown={(e) => {
           // A click on empty paper puts the cursor at the end of the text, like Word.
           if ((e.target as HTMLElement).closest('.sheet') && !(e.target as HTMLElement).closest('.sheet-content')) {
@@ -160,6 +163,7 @@ export function Paper({
           {children}
         </div>
       </div>
+      </ZoomBox>
       </DrawPenContext.Provider>
       </BlankContext.Provider>
     </PageContext.Provider>

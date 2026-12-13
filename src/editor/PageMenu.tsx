@@ -5,6 +5,7 @@ import { db } from '../storage/db';
 import { SheetIcon } from '../ui/icons';
 import { DefaultsRow } from './DefaultsRow';
 import { INK_COLORS, MARGIN_PRESETS, type PageSetup, type PaperStyle } from './page';
+import { ask, Choice, Help, Range, tellError, Toggle } from '../ui/kit';
 
 /** A tiny sheet of paper (16×22) for the icons. */
 function PageIcon({ children }: { children?: ReactNode }) {
@@ -89,15 +90,15 @@ export function PageMenu({ setup, blank, onChange, fontSize, onFontSize, onAllNo
       onChange({ ...setup, blank: b.id });
       if (setup.blank) await db.blanks.delete(setup.blank);
     } catch (err) {
-      alert(`Не удалось открыть картинку: ${String(err)}`);
+      void tellError('Не удалось открыть картинку', err);
     } finally {
       setOpening(false);
     }
   };
   /** Paper of the document's own instead of the blank (its picture is forgotten). */
-  const choosePaper = (paper: PaperStyle) => {
+  const choosePaper = async (paper: PaperStyle) => {
     if (setup.blank) {
-      if (!confirm('Убрать бланк? Чертежи останутся, а картинку бланка потом придётся открыть заново.')) return;
+      if (!(await ask('Убрать бланк?', 'Чертежи останутся, а картинку бланка потом придётся открыть заново.', 'Убрать бланк'))) return;
       void db.blanks.delete(setup.blank);
     }
     onChange({ ...setup, paper, blank: null });
@@ -112,12 +113,7 @@ export function PageMenu({ setup, blank, onChange, fontSize, onFontSize, onAllNo
       </summary>
       <div className="menu-items page-menu">
         {!blank && (
-        <label className="font-size-row" title="Размер почерка во всех документах">
-          <span>
-            Размер букв <output>{fontSize} px</output>
-          </span>
-          <input type="range" min={16} max={48} value={fontSize} onChange={(e) => onFontSize(Number(e.target.value))} />
-        </label>
+        <Range label="Размер букв" help="Размер почерка во всех документах." value={fontSize} min={16} max={48} step={1} format={(v) => `${v} px`} onChange={onFontSize} />
         )}
 
         <div className="icon-row">
@@ -168,24 +164,22 @@ export function PageMenu({ setup, blank, onChange, fontSize, onFontSize, onAllNo
           })}
         </div>
 
-        {opening && <p className="muted small">Открываю бланк…</p>}
+        {opening && <p className="status-line">Открываю бланк…</p>}
         {blank && <BlankSettings blank={blank} onPatch={patchBlank} onAllNotes={onAllNotes} />}
 
         {!setup.blank && (
         <div className="margin-sliders">
           {SIDES.map((s) => (
-            <label key={s.key}>
-              <span>
-                {s.name} <output>{setup.margins[s.key]} мм</output>
-              </span>
-              <input
-                type="range"
-                min={0}
-                max={60}
-                value={setup.margins[s.key]}
-                onChange={(e) => onChange({ ...setup, margins: { ...setup.margins, [s.key]: Number(e.target.value) } })}
-              />
-            </label>
+            <Range
+              key={s.key}
+              label={s.name}
+              value={setup.margins[s.key]}
+              min={0}
+              max={60}
+              step={1}
+              format={(v) => `${v} мм`}
+              onChange={(v) => onChange({ ...setup, margins: { ...setup.margins, [s.key]: v } })}
+            />
           ))}
         </div>
         )}
@@ -193,19 +187,15 @@ export function PageMenu({ setup, blank, onChange, fontSize, onFontSize, onAllNo
         <div className="page-menu-foot">
           {!setup.blank && (
           <>
-          <label className="check inline" title="Розовая линия поля справа, как слева (на листе в линейку и в клетку)">
-            <input type="checkbox" checked={setup.rightLine} onChange={(e) => onChange({ ...setup, rightLine: e.target.checked })} />
-            Линия поля справа
-          </label>
-          <label className="check inline">
-            <input type="checkbox" checked={setup.showTitle} onChange={(e) => onChange({ ...setup, showTitle: e.target.checked })} />
-            Название на листе
-          </label>
+          <Toggle
+            label="Линия поля справа"
+            help="Розовая линия поля справа, как слева — на листе в линейку и в клетку."
+            checked={setup.rightLine}
+            onChange={(rightLine) => onChange({ ...setup, rightLine })}
+          />
+          <Toggle label="Название на листе" checked={setup.showTitle} onChange={(showTitle) => onChange({ ...setup, showTitle })} />
           <div className="numbering-row">
-            <label className="check inline">
-              <input type="checkbox" checked={setup.pageNumbers} onChange={(e) => onChange({ ...setup, pageNumbers: e.target.checked })} />
-              Нумерация страниц
-            </label>
+            <Toggle label="Нумерация страниц" checked={setup.pageNumbers} onChange={(pageNumbers) => onChange({ ...setup, pageNumbers })} />
             {setup.pageNumbers && (
               <label className="first-number" title="Номер первого листа">
                 с
@@ -257,62 +247,62 @@ function BlankSettings({ blank, onPatch, onAllNotes }: { blank: Blank; onPatch: 
   return (
     <div className="blank-settings">
       <div className="blank-name" title={blank.name}>
-        Бланк: <strong>{blank.name}</strong>
-      </div>
-      <div className="blank-row">
-        <span>Бумага</span>
-        <div className="pill small" role="group" aria-label="Формат бумаги">
-          {(Object.keys(BLANK_FORMATS) as BlankFormat[]).map((f) => (
-            <button key={f} className={blank.format === f ? 'on' : ''} onClick={() => onPatch({ format: f })}>
-              {BLANK_FORMATS[f].name}
-            </button>
-          ))}
-        </div>
-        <div className="pill small" role="group" aria-label="Ориентация">
-          <button className={!blank.landscape ? 'on' : ''} onClick={() => onPatch({ landscape: false })} title="Книжная">
-            ▯
-          </button>
-          <button className={blank.landscape ? 'on' : ''} onClick={() => onPatch({ landscape: true })} title="Альбомная">
-            ▭
-          </button>
-        </div>
-      </div>
-      <div className="blank-row">
-        <span>Печать</span>
-        <div className="pill small" role="group" aria-label="Масштаб печати">
-          <button
-            className={blank.print === 'fit' ? 'on' : ''}
-            onClick={() => onPatch({ print: 'fit' })}
-            title="Как печатает принтер «по размеру страницы»: при печати и «На столе» вся страница — бланк, чертежи, надписи — уменьшается вместе, у края остаётся полоска около 4 мм"
-          >
-            по листу · {fit} %
-          </button>
-          <button
-            className={blank.print === 'actual' ? 'on' : ''}
-            onClick={() => onPatch({ print: 'actual' })}
-            title="Без уменьшения: края бланка могут не пропечататься"
-          >
-            100 %
-          </button>
-        </div>
-      </div>
-      <label className="font-size-row" title="Высота заглавных букв почерка на этом бланке: подписи чертежей и новые надписи">
         <span>
-          Буквы на бланке <output>{String(letters).replace('.', ',')} мм</output>
+          Бланк: <strong>{blank.name}</strong>
         </span>
-        <input type="range" min={2} max={6} step={0.1} value={letters} onChange={(e) => onPatch({ letters: Number(e.target.value) })} />
-      </label>
-      <div className="blank-row">
-        <button className="link-btn" onClick={() => void printLetters(blank).then((v) => onPatch({ letters: v }))} title="Как печатный текст бланка, чуть крупнее">
-          ↺ по бланку
+        <Help>Чертежи кладите поверх бланка («⇱ Поверх»): их место — на листе бумаги, в миллиметрах.</Help>
+      </div>
+      <Choice
+        label="Бумага"
+        small
+        value={blank.format}
+        options={(Object.keys(BLANK_FORMATS) as BlankFormat[]).map((f) => ({ value: f, label: BLANK_FORMATS[f].name }))}
+        onChange={(format) => onPatch({ format })}
+      />
+      <Choice
+        label="Ориентация"
+        small
+        value={blank.landscape ? 'land' : 'port'}
+        options={[
+          { value: 'port', label: '▯ Книжная' },
+          { value: 'land', label: '▭ Альбомная' },
+        ]}
+        onChange={(v) => onPatch({ landscape: v === 'land' })}
+      />
+      <Choice
+        label="Печать"
+        small
+        value={blank.print}
+        options={[
+          {
+            value: 'fit',
+            label: `По листу · ${fit} %`,
+            help: 'как принтер «по размеру страницы»: при печати и «На столе» вся страница — бланк, чертежи, надписи — уменьшается вместе, у края остаётся полоска около 4 мм',
+          },
+          { value: 'actual', label: '100 %', help: 'без уменьшения: края бланка могут не пропечататься' },
+        ]}
+        onChange={(print) => onPatch({ print })}
+      />
+      <Range
+        label="Буквы на бланке"
+        help="Высота заглавных букв почерка на этом бланке: подписи чертежей и новые надписи."
+        value={letters}
+        min={2}
+        max={6}
+        step={0.1}
+        format={(v) => `${String(v).replace('.', ',')} мм`}
+        onChange={(v) => onPatch({ letters: v })}
+      />
+      <div className="button-pair">
+        <button className="btn" onClick={() => void printLetters(blank).then((v) => onPatch({ letters: v }))} title="Как печатный текст бланка, чуть крупнее">
+          ↺ По бланку
         </button>
         {onAllNotes && (
-          <button className="link-btn" onClick={() => onAllNotes(letters)} title="Сделать все надписи документа этого размера">
-            все надписи — {String(letters).replace('.', ',')} мм
+          <button className="btn" onClick={() => onAllNotes(letters)} title="Сделать все надписи документа этого размера">
+            Все надписи — {String(letters).replace('.', ',')} мм
           </button>
         )}
       </div>
-      <p className="muted small">Чертежи кладите поверх бланка («⇱ Поверх»): их место — на листе бумаги, в миллиметрах.</p>
     </div>
   );
 }

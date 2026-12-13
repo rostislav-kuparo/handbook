@@ -4,6 +4,7 @@
 //! stroke cleanup, variant synthesis, outlines, font compilation and ink
 //! rendering — happens here; the UI only captures strokes and shows results.
 
+pub mod align;
 mod deal;
 mod derive;
 mod engine;
@@ -20,6 +21,14 @@ pub use engine::EngineCore;
 pub use model::{Anchor, InkPoint, Sample, Style};
 
 use wasm_bindgen::prelude::*;
+
+/// Cut written lines of a known text into letters (see `align`).
+/// `json`: array of `{ text, strokes }`; returns an array of aligned lines.
+#[wasm_bindgen(js_name = alignLines)]
+pub fn align_lines_js(json: &str, passes: usize) -> Result<String, JsError> {
+    let lines: Vec<align::WrittenLine> = serde_json::from_str(json)?;
+    Ok(serde_json::to_string(&align::align_lines(&lines, passes))?)
+}
 
 #[wasm_bindgen]
 pub struct Engine {

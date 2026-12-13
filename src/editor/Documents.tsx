@@ -1,6 +1,6 @@
 import { layoutKey, type DocLayout, type NodeLayout } from './docLayout';
 import type { Editor } from '@tiptap/react';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnswerCard, AnswerNames } from '../blank/AnswerCard';
 import type { AnswerHooks, AnswerReport } from '../blank/answerPaste';
 import { AskDialog } from '../blank/AskDialog';
@@ -30,11 +30,14 @@ import { RenderMenu } from './RenderMenu';
 import { SketchMenu } from './SketchMenu';
 import { SymbolsMenu } from './SymbolsMenu';
 import { Paper } from './Paper';
+import { showZoom } from './ZoomBox';
 import { clampZoom, ZOOM_STEP } from './zoom';
 import { useWear } from '../wear/settings';
 import { printedPicture, printerLook } from '../blank/printer';
 import { MM } from './page';
 import { welcomeContent } from './welcome';
+import { ask, fadeAgain } from '../ui/kit';
+import { MenuItem } from '../ui/kit';
 
 function closeMenus(el: HTMLElement) {
   el.closest('details')?.removeAttribute('open');
@@ -77,7 +80,7 @@ export function Documents() {
   const [zoom, setZoom] = useState(1);
   const zoomRef = useRef(1);
   zoomRef.current = zoom;
-  const zoomAnchor = useRef<{ x: number; y: number; cx: number; cy: number; from: number } | null>(null);
+  const zoomAnim = useRef<{ target: number; shown: number; cx: number; cy: number; raf: number } | null>(null);
   const saveTimer = useRef<number | undefined>(undefined);
   /** The rendered view has finished writing: printing can start right away. */
   const inkReady = useRef(false);
@@ -112,42 +115,57 @@ export function Documents() {
   useEffect(() => {
     void getSetting('editor.zoom', 1).then((z) => setZoom(clampZoom(Number(z) || 1)));
   }, []);
-  /** Zoom to `next` keeping the sheet point under (cx, cy) on screen there (the middle of the view without a point). */
+  /**
+   * Zoom to `next` keeping the sheet point under the cursor (the middle of the view without one) on screen.
+   * The zoom glides there: every frame the sheets' picture, their box and the scroll are set right in the
+   * page (no render of the document); once it rests, the zoom is kept as the state.
+   */
   const zoomTo = useCallback((next: number, at?: { clientX: number; clientY: number }) => {
     const main = pageRef.current;
-    const from = zoomRef.current;
-    const z = clampZoom(next);
-    if (!main || z === from) return;
+    if (!main) return;
     const r = main.getBoundingClientRect();
     const cx = (at?.clientX ?? r.left + r.width / 2) - r.left;
     const cy = (at?.clientY ?? r.top + r.height / 2) - r.top;
-    // Several wheel steps before a render: each goes on from the last.
-    // (The page has not moved yet: the point is where the zoom on screen puts it.)
-    zoomAnchor.current = { x: main.scrollLeft + cx, y: main.scrollTop + cy, cx, cy, from: zoomAnchor.current?.from ?? from };
-    zoomRef.current = z;
-    setZoom(z);
-    void setSetting('editor.zoom', z);
+    const anim = zoomAnim.current ?? { target: zoomRef.current, shown: zoomRef.current, cx, cy, raf: 0 };
+    anim.target = clampZoom(next);
+    anim.cx = cx;
+    anim.cy = cy;
+    zoomAnim.current = anim;
+    if (anim.target === anim.shown || anim.raf) return;
+    const step = () => {
+      const a = zoomAnim.current;
+      const page = pageRef.current;
+      if (!a || !page) return;
+      const gap = a.target - a.shown;
+      const z = Math.abs(gap) < 0.002 ? a.target : a.shown + gap * 0.22;
+      showZoom(page, a.shown, z, a.cx, a.cy);
+      a.shown = z;
+      if (z !== a.target) {
+        a.raf = requestAnimationFrame(step);
+        return;
+      }
+      zoomAnim.current = null;
+      zoomRef.current = z;
+      setZoom(z);
+      void setSetting('editor.zoom', z);
+    };
+    anim.raf = requestAnimationFrame(step);
   }, []);
-  useLayoutEffect(() => {
-    const main = pageRef.current;
-    const a = zoomAnchor.current;
-    if (!main || !a) return;
-    zoomAnchor.current = null;
-    const f = zoom / a.from;
-    main.scrollLeft = a.x * f - a.cx;
-    main.scrollTop = a.y * f - a.cy;
-  }, [zoom]);
+  /** Where the zoom is going: further wheel steps go on from there. */
+  const zoomGoal = () => zoomAnim.current?.target ?? zoomRef.current;
   // On the window: the sheets' box comes later than this effect (after the documents load).
   useEffect(() => {
     const wheel = (e: WheelEvent) => {
       if (!e.ctrlKey || !pageRef.current?.contains(e.target as Node)) return;
       e.preventDefault();
-      zoomTo(zoomRef.current * (e.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP), e);
+      // A mouse notch (~100) is about one step; a touchpad pinch sends many small ones.
+      const d = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+      zoomTo(zoomGoal() * Math.pow(ZOOM_STEP, -Math.max(-3, Math.min(3, d / 100))), e);
     };
     const keys = (e: KeyboardEvent) => {
       if (!e.ctrlKey || e.altKey) return;
-      if (e.key === '=' || e.key === '+') zoomTo(zoomRef.current * ZOOM_STEP);
-      else if (e.key === '-') zoomTo(zoomRef.current / ZOOM_STEP);
+      if (e.key === '=' || e.key === '+') zoomTo(zoomGoal() * ZOOM_STEP);
+      else if (e.key === '-') zoomTo(zoomGoal() / ZOOM_STEP);
       else if (e.key === '0') zoomTo(1);
       else return;
       e.preventDefault();
@@ -160,6 +178,8 @@ export function Documents() {
     };
   }, [zoomTo]);
 
+  // Another document, or the switch between editing and the rendered view: the sheets fade in.
+  useEffect(() => fadeAgain(pageRef.current), [currentId, ink]);
   useEffect(() => {
     docState.docId = currentId;
     docState.ink = ink;
@@ -349,7 +369,7 @@ export function Documents() {
   };
 
   const removeDoc = async (d: HandDocument) => {
-    if (!confirm(`Удалить «${d.title}»? Это нельзя отменить.`)) return;
+    if (!(await ask(`Удалить «${d.title}»?`, 'Документ удалится насовсем, это нельзя отменить.', 'Удалить', { danger: true }))) return;
     await db.documents.delete(d.id);
     const own = pageSetup(d.page).blank;
     if (own) await db.blanks.delete(own);
@@ -525,27 +545,12 @@ export function Documents() {
                 <ExportIcon />
               </summary>
               <div className="menu-items">
-                <button onClick={(e) => (closeMenus(e.currentTarget), print())}>
-                  <strong>Печать / PDF</strong>
-                  <span className="muted small">вместе с блоками</span>
-                </button>
-                <button onClick={(e) => (closeMenus(e.currentTarget), void exportPng(pageExport()))}>
-                  <strong>Картинка PNG</strong>
-                </button>
-                <button onClick={(e) => (closeMenus(e.currentTarget), void exportSvg(pageExport()))}>
-                  <strong>Вектор SVG</strong>
-                </button>
-                <button onClick={(e) => (closeMenus(e.currentTarget), setDesk(true))}>
-                  <strong>На столе (фото)…</strong>
-                  <span className="muted small">текст на снимке настоящего листа, JPG</span>
-                </button>
-                <button disabled={!fontBytes} onClick={(e) => (closeMenus(e.currentTarget), void exportFont())}>
-                  <strong>Мой шрифт .ttf</strong>
-                  <span className="muted small">для Word, Figma и т. п.</span>
-                </button>
-                <button onClick={(e) => (closeMenus(e.currentTarget), void exportDocumentJson(doc.title, content))}>
-                  <strong>Документ .json</strong>
-                </button>
+                <MenuItem onClick={(e) => (closeMenus(e.currentTarget), print())} label="Печать / PDF" help="Вместе с блоками." />
+                <MenuItem onClick={(e) => (closeMenus(e.currentTarget), void exportPng(pageExport()))} label="Картинка PNG" />
+                <MenuItem onClick={(e) => (closeMenus(e.currentTarget), void exportSvg(pageExport()))} label="Вектор SVG" />
+                <MenuItem onClick={(e) => (closeMenus(e.currentTarget), setDesk(true))} label="На столе (фото)…" help="Текст на снимке настоящего листа, JPG." />
+                <MenuItem disabled={!fontBytes} onClick={(e) => (closeMenus(e.currentTarget), void exportFont())} label="Мой шрифт .ttf" help="Для Word, Figma и т. п." />
+                <MenuItem onClick={(e) => (closeMenus(e.currentTarget), void exportDocumentJson(doc.title, content))} label="Документ .json" />
               </div>
             </details>
           </TopCorner>
@@ -556,13 +561,9 @@ export function Documents() {
                 <BlockIcon />
               </summary>
               <div className="menu-items">
-                <button disabled={ink || !editor} onClick={(e) => (closeMenus(e.currentTarget), insertNote())}>
-                  <strong>Надпись</strong>
-                  <span className="muted small">почерком в любом месте листа: ответ, подпись, формула</span>
-                </button>
+                <MenuItem disabled={ink || !editor} onClick={(e) => (closeMenus(e.currentTarget), insertNote())} label="Надпись" help="Почерком в любом месте листа: ответ, подпись, формула." />
                 {TEMPLATES.map((t) => (
-                  <button
-                    key={t.id}
+                  <MenuItem key={t.id}
                     disabled={ink || !editor}
                     onClick={(e) => {
                       closeMenus(e.currentTarget);
@@ -572,10 +573,9 @@ export function Documents() {
                         .insertHtmlBlock({ title: t.title, code: t.code, data: structuredClone(t.data) })
                         .run();
                     }}
-                  >
-                    <strong>{t.name}</strong>
-                    <span className="muted small">{t.description}</span>
-                  </button>
+                    label={t.name}
+                    help={t.description}
+                  />
                 ))}
               </div>
             </details>

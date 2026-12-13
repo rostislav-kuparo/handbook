@@ -1310,7 +1310,7 @@ dependencies = [
 
 [[package]]
 name = "handbook"
-version = "0.9.12"
+version = "0.9.13"
 dependencies = [
  "log",
  "rfd",
@@ -1319,7 +1319,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tauri-plugin-log",
- "windows-sys 0.61.2",
+ "tauri-plugin-snap-layout",
 ]
 
 [[package]]
@@ -3530,6 +3530,22 @@ dependencies = [
  "tauri-plugin",
  "thiserror 2.0.21",
  "time",
+]
+
+[[package]]
+name = "tauri-plugin-snap-layout"
+version = "1.0.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4f76070bb989b055b9c8a789520c3e2eb70f6cb155fc70598d464925e36a1d78"
+dependencies = [
+ "raw-window-handle",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-plugin",
+ "thiserror 2.0.21",
+ "windows-sys 0.61.2",
+ "windows-version",
 ]
 
 [[package]]

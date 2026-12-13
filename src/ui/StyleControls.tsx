@@ -1,5 +1,6 @@
 import { updateStyle } from '../engine/handwriting';
 import { Style } from '../model/types';
+import { Range, Toggle } from './kit';
 
 export interface SliderDef {
   key: keyof Style;
@@ -10,30 +11,22 @@ export interface SliderDef {
   hint: string;
 }
 
-/** A style slider: label, current value and the range; saves on every move. */
+/** A style slider: its name, «?» with what it does, the value and the range; saves on every move. */
 export function Slider({ s, style }: { s: SliderDef; style: Style }) {
   return (
-    <label className="slider" title={s.hint}>
-      <span>
-        {s.label} <output>{String(style[s.key])}</output>
-      </span>
-      <input
-        type="range"
-        min={s.min}
-        max={s.max}
-        step={s.step}
-        value={Number(style[s.key])}
-        onChange={(e) => updateStyle({ [s.key]: Number(e.target.value) } as Partial<Style>)}
-      />
-    </label>
+    <Range
+      label={s.label}
+      help={s.hint}
+      value={Number(style[s.key])}
+      min={s.min}
+      max={s.max}
+      step={s.step}
+      onChange={(v) => updateStyle({ [s.key]: v } as Partial<Style>)}
+    />
   );
 }
 
-export function Check({ k, label, style }: { k: keyof Style; label: string; style: Style }) {
-  return (
-    <label className="check">
-      <input type="checkbox" checked={Boolean(style[k])} onChange={(e) => updateStyle({ [k]: e.target.checked } as Partial<Style>)} />
-      {label}
-    </label>
-  );
+/** A style switch: one big button, lit while on. */
+export function Check({ k, label, help, style }: { k: keyof Style; label: string; help?: string; style: Style }) {
+  return <Toggle label={label} help={help} checked={Boolean(style[k])} onChange={(on) => updateStyle({ [k]: on } as Partial<Style>)} />;
 }

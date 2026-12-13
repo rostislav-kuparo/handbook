@@ -1,4 +1,5 @@
 import { getSetting, setSetting } from '../storage/db';
+import { tellError } from '../ui/kit';
 
 /** One exported file, for the export history in the top bar. */
 export interface ExportEntry {
@@ -64,7 +65,7 @@ export async function saveFile(blob: Blob, filename: string, folder?: string | n
         headers: { 'x-file-name': encodeURIComponent(filename), ...(dir ? { 'x-folder': encodeURIComponent(dir) } : {}) },
       });
     } catch (err) {
-      alert(`Не удалось сохранить «${filename}»: ${String(err)}`);
+      void tellError(`Не удалось сохранить «${filename}»`, err);
       throw err;
     }
   } else {
@@ -85,11 +86,11 @@ export async function saveFile(blob: Blob, filename: string, folder?: string | n
 /** Shows an exported file in its folder (desktop app only). */
 export async function revealFile(path: string) {
   const { invoke } = await import('@tauri-apps/api/core');
-  await invoke('reveal_file', { path }).catch((err) => alert(String(err)));
+  await invoke('reveal_file', { path }).catch((err) => tellError('Не удалось показать файл', err));
 }
 
 /** Opens an exported file in its usual program (desktop app only). */
 export async function openFile(path: string) {
   const { invoke } = await import('@tauri-apps/api/core');
-  await invoke('open_file', { path }).catch((err) => alert(String(err)));
+  await invoke('open_file', { path }).catch((err) => tellError('Не удалось открыть файл', err));
 }

@@ -103,6 +103,7 @@ import { MaskEditor, type Brush, type MaskTool } from './MaskEditor';
 import { loadPhoto, WORK_SIDE, type Photo } from './photo';
 import { gridAt, warpMap, zeroGrid, type Warp } from './warp';
 import { bowOfCubic, spline, type Bow } from './bow';
+import { ask, fadeAgain, Help, Range, Toggle } from '../ui/kit';
 
 const LOOK_KEY = 'desk.ink';
 const SHEET_KEY = 'desk.sheet';
@@ -328,6 +329,9 @@ export function DeskDialog(props: Props) {
   const [setup] = useState(props.setup);
   const { onClose } = props;
   const [step, setStep] = useState(0);
+  // Another step: the photo's tools fade in.
+  const deskMain = useRef<HTMLElement | null>(null);
+  useEffect(() => fadeAgain(deskMain.current), [step]);
   const [desks, setDesks] = useState<Desk[]>([]);
   const [curId, setCurId] = useState<string | null>(null);
   const [sheet, setSheet] = useState<SheetChoice>(DEFAULT_SHEET);
@@ -807,7 +811,7 @@ export function DeskDialog(props: Props) {
   /** Opens a desk from «Мои столы» instead of the photos here: its photos, markup and settings as they were saved. */
   const openSaved = async (s: SavedDesk) => {
     if (s.id === deskId) return;
-    if (!deskId && desks.length && !confirm('Фото этого экспорта не сохранены в «Мои столы». Открыть стол вместо них?')) return;
+    if (!deskId && desks.length && !(await ask('Открыть сохранённый стол?', 'Фото этого экспорта не сохранены в «Мои столы» — они уйдут, и на их место встанет стол.', 'Открыть стол'))) return;
     setError(null);
     setBusy('Открываю стол…');
     try {
@@ -1548,13 +1552,9 @@ export function DeskDialog(props: Props) {
                 />
                 <Tool icon={<MarginsIcon />} label="Поля: тянуть розовые линии" on={tool === 'margins'} onClick={() => setTool('margins')} />
                 <Tool icon={<DotIcon />} label="Размер кисти">
-                  <label className="slider desk-brush">
-                    <span>
-                      Кисть, px <output>{brushRadius}</output>
-                    </span>
-                    <input type="range" min={6} max={200} step={2} value={brushRadius} onChange={(e) => setBrushRadius(Number(e.target.value))} />
-                    <span className="muted small">Клавиши [ и ] — меньше и больше</span>
-                  </label>
+                  <div className="desk-brush">
+                    <Range label="Кисть, px" help="Клавиши [ и ] — меньше и больше." value={brushRadius} min={6} max={200} step={2} onChange={setBrushRadius} />
+                  </div>
                 </Tool>
                 <span className="rail-sep" />
                 <Tool icon={<AgainIcon />} label="Найти предметы заново (кисть забудется)" onClick={() => patch(cur.id, { maskKey: null })} />
@@ -1592,7 +1592,7 @@ export function DeskDialog(props: Props) {
           </div>
         )}
 
-        <main className="desk-main">
+        <main className="desk-main" ref={(el) => void (deskMain.current = el)}>
           {step === 0 && (
             <div
               className={`desk-drop ${drop ? 'over' : ''}`}
@@ -1632,7 +1632,7 @@ export function DeskDialog(props: Props) {
                         <button className="desk-shelf-open" onClick={() => void openSaved(s)} title="Открыть этот стол: фото, разметку и настройки">
                           <SavedThumb blob={s.thumb} />
                           <span className="desk-shelf-name">{s.name}</span>
-                          <span className="muted small">
+                          <span className="status-line">
                             {s.photos.length} фото · {new Date(s.updatedAt).toLocaleDateString('ru-RU')}
                           </span>
                         </button>
@@ -1645,8 +1645,8 @@ export function DeskDialog(props: Props) {
                           <button
                             className="link-btn danger"
                             title="Удалить из «Мои столы»"
-                            onClick={() => {
-                              if (!confirm(`Удалить «${s.name}» из «Мои столы»?`)) return;
+                            onClick={async () => {
+                              if (!(await ask(`Удалить «${s.name}»?`, 'Стол уйдёт из «Мои столы» вместе с фото.', 'Удалить', { danger: true }))) return;
                               if (s.id === deskId) setDeskId(null);
                               void deleteDesk(s.id);
                             }}
@@ -1733,20 +1733,8 @@ export function DeskDialog(props: Props) {
           >
             {step === 3 && inkReady > 0 && (
               <div className="desk-stages" role="group" aria-label="Показать до этапа">
-                <span className="small muted">Показать до:</span>
-                <Pill value={stage} onChange={setStage} options={STAGES.map((s) => [s.id, s.name, s.hint] as [Stage, ReactNode, string])} />
-                {split > 0 && (
-                  <label className="small" title="Что показывает шторка слева">
-                    слева{' '}
-                    <select value={leftStage} onChange={(e) => setLeftStage(e.target.value as Stage)}>
-                      {STAGES.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.name.toLowerCase()}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
+                <Pill label="Показать до" value={stage} onChange={setStage} options={STAGES.map((s) => [s.id, s.name, s.hint] as [Stage, ReactNode, string])} />
+                {split > 0 && <Pill label="Слева от шторки" value={leftStage} onChange={setLeftStage} options={STAGES.map((s) => [s.id, s.name] as [Stage, ReactNode])} />}
               </div>
             )}
           </ResultView>
@@ -1776,7 +1764,7 @@ export function DeskDialog(props: Props) {
 
         {hasPanel && (
           <aside className={`desk-panel float ${step === 0 ? 'short' : ''}`}>
-            <div className="desk-panel-body">
+            <div className="desk-panel-body fade-in" key={step}>
               {step === 0 && (
                 <Section title="Фото" hint="Каждое фото — лист на столе. Его можно взять для всех листов документа или для одного; это выбирается на шаге «Чернила».">
                   <p className="small">
@@ -1820,22 +1808,22 @@ export function DeskDialog(props: Props) {
                         ))}
                       </div>
                     )}
-                    <div className="desk-field">
-                      <span>Лист лежит</span>
-                      <Pill
+                    <Pill
+                        label="Лист лежит"
                         value={sheet.orient ?? 'auto'}
                         onChange={(orient) => changeSheet({ orient })}
                         options={[
-                          ['auto', 'авто', blankId ? 'Как показывают уголки: верхний край длиннее — альбомный' : 'Книжный (верх — короткая сторона)'],
-                          ['portrait', 'книжный'],
-                          ['landscape', 'альбомный'],
+                          ['auto', 'Авто', blankId ? 'как показывают уголки: верхний край длиннее — альбомный' : 'книжный (верх — короткая сторона)'],
+                          ['portrait', 'Книжный'],
+                          ['landscape', 'Альбомный'],
                         ]}
                       />
-                    </div>
-                    <label className="check">
-                      <input type="checkbox" checked={sheet.byGrid} onChange={(e) => changeSheet({ byGrid: e.target.checked })} />
-                      Размер в клетку — по клеткам
-                    </label>
+                    <Toggle
+                      label="Размер в клетку — по клеткам"
+                      help="На листе в клетку размер читается по самим клеткам: каждая — 5 мм."
+                      checked={sheet.byGrid}
+                      onChange={(byGrid) => changeSheet({ byGrid })}
+                    />
                   </Section>
                   {!blankId && (
                     <Section title="Бумага" hint="Чистая, в линейку или в клетку: на линованной бумаге строки текста ложатся на её линии.">
@@ -1872,23 +1860,26 @@ export function DeskDialog(props: Props) {
                                   ? 'По линиям на снимке лист снят прямо.'
                                   : `Прямых линий на снимке ${lines ? 'мало' : 'нет'} — перспектива не найдена.`}
                         </p>
-                        {whole && <p className="muted small">Края листа в кадре — перспектива берётся по уголкам.</p>}
-                        <label className="check">
-                          <input type="checkbox" checked={showLines && !drawing} disabled={!lines || drawing} onChange={(e) => setShowLines(e.target.checked)} />
-                          Показать найденные линии{lines ? ` (${lines})` : ''}
-                        </label>
+                        {whole && <p className="status-line">Края листа в кадре — перспектива берётся по уголкам.</p>}
+                        <Toggle
+                          label={`Показать найденные линии${lines ? ` (${lines})` : ''}`}
+                          checked={showLines && !drawing}
+                          disabled={!lines || drawing}
+                          onChange={setShowLines}
+                        />
                         {whole && !drawing ? null : drawing ? (
-                          <>
-                            <p className="muted small">
-                              Перетащите концы линий: розовые — вдоль строк или верхнего края листа, голубые — вдоль полей или боковых краёв. Чем длиннее линии и дальше друг от друга, тем точнее.
-                            </p>
-                            <button className="btn" onClick={() => setGuides(null)}>
+                          <div className="desk-done-row">
+                            <button className="btn primary big" onClick={() => setGuides(null)}>
                               Готово
                             </button>
-                          </>
+                            <Help>
+                              Перетащите концы линий: розовые — вдоль строк или верхнего края листа, голубые — вдоль полей или боковых краёв. Чем длиннее линии и дальше друг от
+                              друга, тем точнее.
+                            </Help>
+                          </div>
                         ) : (
                           <button
-                            className="btn"
+                            className="btn big wide"
                             onClick={() => setGuides({ id: cur.id, lines: cur.handLines ?? startLines(t?.lines, cur.corners, w, h) })}
                             title="Провести на снимке две пары линий вдоль листа: по ним перспектива считается точно"
                           >
@@ -2045,17 +2036,12 @@ export function DeskDialog(props: Props) {
                               ['sheet', 'как лист'],
                             ]}
                           />
-                          <label className="slider" title="Сколько стола оставить вокруг листа">
-                            <span>
-                              Отступ от листа <output>{cropRoom} мм</output>
-                            </span>
-                            <input type="range" min={0} max={20} step={1} value={cropRoom} onChange={(e) => setCropRoom(Number(e.target.value))} />
-                          </label>
-                          <div className="desk-field">
-                            <button className="btn" onClick={() => patch(shownDesk.id, { crop: cropBySheet(shownDesk, cropRoom, cropShape) })} title="Рамка вокруг листа с отступом; где лист выходит за кадр — по краю кадра">
+                          <Range label="Отступ от листа" help="Сколько стола оставить вокруг листа." value={cropRoom} min={0} max={20} step={1} format={(v) => `${v} мм`} onChange={setCropRoom} />
+                          <div className="button-pair">
+                            <button className="btn big" onClick={() => patch(shownDesk.id, { crop: cropBySheet(shownDesk, cropRoom, cropShape) })} title="Рамка вокруг листа с отступом; где лист выходит за кадр — по краю кадра">
                               По листу
                             </button>
-                            <button className="btn primary" onClick={() => setCropping(false)}>
+                            <button className="btn primary big" onClick={() => setCropping(false)}>
                               Готово
                             </button>
                           </div>
@@ -2091,11 +2077,11 @@ export function DeskDialog(props: Props) {
                             value={assign}
                             onChange={setAssign}
                             options={[
-                              ['one', 'одно фото на все'],
-                              ['each', 'своё для листа'],
+                              ['one', 'Одно фото на все'],
+                              ['each', 'Своё для листа', 'выберите лист и щёлкните по фото внизу'],
                             ]}
                           />
-                          <p className="muted small">На фото {desks.findIndex((d) => d.id === shownDesk?.id) + 1}: щёлкните по другому внизу, чтобы сменить.</p>
+                          <p className="status-line">Сейчас — фото {desks.findIndex((d) => d.id === shownDesk?.id) + 1}</p>
                         </>
                       )}
                     </Section>
@@ -2106,44 +2092,46 @@ export function DeskDialog(props: Props) {
                         value={sheet.mode}
                         onChange={(mode) => changeSheet({ mode })}
                         options={[
-                          ['document', 'как в документе', 'Те же строки и те же листы, что в редакторе'],
-                          ['fit', 'заполнить лист', 'Текст заново разбит по листу: на него войдёт больше'],
+                          ['document', 'Как в документе', 'те же строки и те же листы, что в редакторе'],
+                          ['fit', 'Заполнить лист', 'текст заново разбит по листу: на него войдёт больше'],
                         ]}
                       />
                       {layout?.ref && (
                         <>
-                          <div className="desk-field">
-                            <span>Строка через, {layout.ref.lines.kind === 'grid' ? 'клеток' : 'линеек'}</span>
-                            <Pill value={sheet.every} onChange={(every) => changeSheet({ every })} options={[null, 1, 2, 3].map((n) => [n, n ?? 'авто'] as [number | null, ReactNode])} />
-                          </div>
-                          <label className="slider" title="Высота строки букв в доле строки тетради: меньше — мельче буквы">
-                            <span>
-                              Размер букв, % строки
-                              <output>
+                          <Pill
+                            label={`Строка через, ${layout.ref.lines.kind === 'grid' ? 'клеток' : 'линеек'}`}
+                            value={sheet.every}
+                            onChange={(every) => changeSheet({ every })}
+                            options={[null, 1, 2, 3].map((n) => [n, n ?? 'Авто'] as [number | null, ReactNode])}
+                          />
+                          <Range
+                            label={
+                              <>
+                                Размер букв, % строки
                                 {sheet.letters !== null && (
                                   <button className="link-btn" onClick={() => changeSheet({ letters: null })}>
-                                    ↺ авто{' '}
+                                    {' '}↺ авто
                                   </button>
                                 )}
-                                {Math.round(100 * (sheet.letters ?? lettersNow ?? 1))}
-                              </output>
-                            </span>
-                            <input
-                              type="range"
-                              min={0.5}
-                              max={1.3}
-                              step={0.05}
-                              value={sheet.letters ?? lettersNow ?? 1}
-                              onChange={(e) => changeSheet({ letters: Number(e.target.value) })}
-                            />
-                          </label>
+                              </>
+                            }
+                            help="Высота строки букв в доле строки тетради: меньше — мельче буквы."
+                            value={sheet.letters ?? lettersNow ?? 1}
+                            min={0.5}
+                            max={1.3}
+                            step={0.05}
+                            format={(v) => Math.round(100 * v)}
+                            onChange={(letters) => changeSheet({ letters })}
+                          />
                         </>
                       )}
                       {layout?.ref?.lines.kind === 'grid' && (
-                        <label className="check" title="Единица чертежа — целое число клеток, оси идут по линиям клетки">
-                          <input type="checkbox" checked={sheet.squares} onChange={(e) => changeSheet({ squares: e.target.checked })} />
-                          Чертежи по клеткам
-                        </label>
+                        <Toggle
+                          label="Чертежи по клеткам"
+                          help="Единица чертежа — целое число клеток, оси идут по линиям клетки."
+                          checked={sheet.squares}
+                          onChange={(squares) => changeSheet({ squares })}
+                        />
                       )}
                     </Section>
                   )}
@@ -2156,16 +2144,16 @@ export function DeskDialog(props: Props) {
                         value={capture.mode}
                         onChange={(mode) => changeCapture({ mode })}
                         options={[
-                          ['auto', 'авто'],
-                          ['photo', 'как снимок'],
-                          ['scan', 'как сканер'],
+                          ['auto', 'Авто'],
+                          ['photo', 'Как снимок'],
+                          ['scan', 'Как сканер'],
                         ]}
                       />
                       {(() => {
                         const how = captureFor(shownDesk);
                         if (how !== 'camera')
                           return (
-                            <p className="muted small">
+                            <p className="status-line">
                               {how === 'scan'
                                 ? 'Как страница сканер-приложения: свет выровнен, лист прямой.'
                                 : 'Как на снимке: перспектива и изгиб листа — с фото.'}
@@ -2175,7 +2163,7 @@ export function DeskDialog(props: Props) {
                         const angles = shownDesk.handTilt ?? (found ? anglesOf(found.rot) : madeUpAngles(capture.seed));
                         return (
                           <>
-                            <p className="muted small">
+                            <p className="status-line">
                               {shownDesk.handTilt
                                 ? `Лист во весь кадр — наклон задан вручную: ${describeTilt(angles)}.`
                                 : found
@@ -2202,56 +2190,52 @@ export function DeskDialog(props: Props) {
                       title="Печать"
                       hint="Бланк печатается на чистый лист с фото, поверх пишет ручка. Альбомный бланк на книжном листе повёрнут, как его кладёт принтер. Принтер не печатает идеально ровно: лёгкий перекос и сдвиг (до 0,3° и 1 мм) делают снимок правдоподобнее."
                     >
-                      {!blankRow && <p className="muted small">Бланк этого документа не нашёлся: печатать нечего.</p>}
+                      {!blankRow && <p className="status-line">Бланк этого документа не нашёлся: печатать нечего.</p>}
                       <Pill
                         value={print.color ? 'color' : 'bw'}
                         onChange={(v) => changePrint({ color: v === 'color' })}
                         options={[
-                          ['bw', 'ч/б принтер', 'Чёрно-белый лазерный: цветное выйдет серым'],
-                          ['color', 'цветной', 'Цвета бланка, как на картинке'],
+                          ['bw', 'Ч/б принтер', 'чёрно-белый лазерный: цветное выйдет серым'],
+                          ['color', 'Цветной', 'цвета бланка, как на картинке'],
                         ]}
                       />
                       {layout && layout.size.w > layout.size.h !== layout.paper.w > layout.paper.h && (
-                        <div className="desk-field">
-                          <span>Верх бланка</span>
                           <Pill
+                            label="Верх бланка"
                             value={print.turnAuto ? 0 : print.turn}
                             onChange={(turn) => changePrint(turn === 0 ? { turnAuto: true } : { turnAuto: false, turn: turn as 1 | -1 })}
                             options={[
-                              [0, 'авто', 'Так, чтобы бланк на снимке стоял прямо'],
-                              [-1, '← слева', 'Верх бланка у левого края листа'],
-                              [1, 'справа →', 'Верх бланка у правого края листа'],
+                              [0, 'Авто', 'так, чтобы бланк на снимке стоял прямо'],
+                              [-1, '← Слева', 'верх бланка у левого края листа'],
+                              [1, 'Справа →', 'верх бланка у правого края листа'],
                             ]}
                           />
-                        </div>
                       )}
-                      <div className="desk-field">
-                        <label className="check" title="Лёгкий поворот и сдвиг печати, как у настоящего принтера">
-                          <input type="checkbox" checked={print.skew} onChange={(e) => changePrint({ skew: e.target.checked })} />
-                          Чуть криво, как принтер
-                        </label>
-                        {print.skew && (
-                          <button className="link-btn" onClick={() => changePrint({ seed: print.seed + 1 })} title="Другой перекос">
-                            ↺ другой
-                          </button>
-                        )}
-                      </div>
+                      <Toggle
+                        label="Чуть криво, как принтер"
+                        help="Лёгкий поворот и сдвиг печати, как у настоящего принтера."
+                        checked={print.skew}
+                        onChange={(skew) => changePrint({ skew })}
+                      />
+                      {print.skew && (
+                        <button className="btn big wide" onClick={() => changePrint({ seed: print.seed + 1 })}>
+                          ↺ Другой перекос
+                        </button>
+                      )}
                       <LookSlider label="Густота тонера" hint="Меньше — бледнее, как при экономии тонера" min={0.3} max={1.6} step={0.05} value={print.toner} onChange={(v) => changePrint({ toner: v })} />
-                      <div className="desk-field">
-                        <span>Принтер</span>
                         <Pill
+                          label="Принтер"
                           value={wear.printer}
                           onChange={(printer) => void saveWear({ ...wear, printer })}
                           options={[
-                            ['new', 'новый', 'Почти как в файле: чуть серый чёрный, мягкие края'],
-                            ['usual', 'обычный', 'Офисный лазерный: полосы по ходу бумаги, неровная плотность, редкие точки тонера'],
-                            ['tired', 'уставший', 'Изношенный барабан: заметные светлые полосы, бледный край, грязь, иногда повтор печати ниже'],
+                            ['new', 'Новый', 'почти как в файле: чуть серый чёрный, мягкие края'],
+                            ['usual', 'Обычный', 'офисный лазерный: полосы по ходу бумаги, неровная плотность, редкие точки тонера'],
+                            ['tired', 'Уставший', 'изношенный барабан: заметные светлые полосы, бледный край, грязь, иногда повтор печати ниже'],
                           ] as [PrinterKind, ReactNode, string][]}
                         />
-                        <button className="link-btn" onClick={() => void saveWear({ ...wear, printerSeed: wear.printerSeed + 1 })} title="Другие полосы, пятна и точки">
-                          ↺ другой принтер
+                        <button className="btn big wide" onClick={() => void saveWear({ ...wear, printerSeed: wear.printerSeed + 1 })}>
+                          ↺ Другой принтер
                         </button>
-                      </div>
                     </Section>
                   )}
                   <Section
@@ -2356,12 +2340,7 @@ function TiltSliders({ value, onChange }: { value: Angles; onChange: (a: Angles)
     return () => clearTimeout(t);
   }, [v]);
   const one = (k: keyof Angles, label: string, hint: string, max: number) => (
-    <label className="slider" title={hint}>
-      <span>
-        {label} <output>{num(v[k])}°</output>
-      </span>
-      <input type="range" min={-max} max={max} step={0.5} value={v[k]} onChange={(e) => setV({ ...v, [k]: Number(e.target.value) })} />
-    </label>
+    <Range label={label} help={hint} value={v[k]} min={-max} max={max} step={0.5} format={(x) => `${num(x)}°`} onChange={(x) => setV({ ...v, [k]: x })} />
   );
   return (
     <>
@@ -2373,12 +2352,5 @@ function TiltSliders({ value, onChange }: { value: Angles; onChange: (a: Angles)
 }
 
 function LookSlider(p: { label: string; hint: string; min: number; max: number; step: number; value: number; onChange: (v: number) => void }) {
-  return (
-    <label className="slider" title={p.hint}>
-      <span>
-        {p.label} <output>{p.value}</output>
-      </span>
-      <input type="range" min={p.min} max={p.max} step={p.step} value={p.value} onChange={(e) => p.onChange(Number(e.target.value))} />
-    </label>
-  );
+  return <Range label={p.label} help={p.hint} value={p.value} min={p.min} max={p.max} step={p.step} onChange={p.onChange} />;
 }

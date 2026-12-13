@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useHandwriting } from '../engine/handwriting';
 import { changeCase, SUGGESTED_PAIRS } from '../model/alphabet';
 import { InkPoint, Stroke, uid, X_HEIGHT } from '../model/types';
@@ -6,13 +6,15 @@ import { db } from '../storage/db';
 import { CELL, drawGuides, drawStroke, prepareCanvas, themeColors } from './inkDraw';
 import { LANG_TITLES, pickPhrase, type PhraseLang } from './phrasePicker';
 import { autoBounds, boundaryX, cutLetters, type Boundary } from './segment';
+import { Toggle } from '../ui/kit';
 
 const HEIGHT = 300;
+/** A given text shrinks the sheet down to this height so it fits in one line. */
+const MIN_HEIGHT = 180;
 const LETTER_COLORS = ['#2f6fd6', '#d65a3a', '#2f9a5b', '#9a4fd0', '#c58a12'];
 /** Boundary handles, in canvas pixels from the top: drag the bottom one to move, the top one to tilt. */
 const LINE_TOP = 26;
 const TILT_HANDLE = 34;
-const MOVE_HANDLE = HEIGHT - 12;
 /** Neighbouring boundaries stay this far apart (font units) over the whole height. */
 const MIN_GAP = 30;
 
@@ -23,7 +25,17 @@ type Drag = { i: number; mode: 'move'; grab: number } | { i: number; mode: 'tilt
  * their natural joins (the cut points become connecting entries/exits) and
  * neighbouring letters can be saved as pairs too.
  */
-export function PhraseStudio({ onDone }: { onDone?: (saved: string[]) => void }) {
+export function PhraseStudio({
+  onDone,
+  fixed,
+  actions,
+}: {
+  onDone?: (saved: string[]) => void;
+  /** A given text to write (the quick start): no word picker, and saving does not pick the next word. */
+  fixed?: string;
+  /** Extra buttons next to the writing ones (the quick start's back / skip). */
+  actions?: ReactNode;
+}) {
   const { style, byChar } = useHandwriting();
   const [lang, setLang] = useState<PhraseLang>('ru');
   const recent = useRef<string[]>([]);
@@ -36,7 +48,7 @@ export function PhraseStudio({ onDone }: { onDone?: (saved: string[]) => void })
     recent.current = [...recent.current, p.text].slice(-8);
     return p.text;
   }, []);
-  const [phrase, setPhrase] = useState(() => pick('ru'));
+  const [phrase, setPhrase] = useState(() => fixed ?? pick('ru'));
   const [stage, setStage] = useState<'write' | 'mark'>('write');
   const [bounds, setBounds] = useState<Boundary[]>([]);
   const [strokeCount, setStrokeCount] = useState(0);
@@ -52,15 +64,22 @@ export function PhraseStudio({ onDone }: { onDone?: (saved: string[]) => void })
   const pointerTypeRef = useRef('mouse');
   const dragRef = useRef<Drag | null>(null);
 
-  const scale = HEIGHT / (CELL.top - CELL.bottom);
+  // Letters to cut (spaces separate words but are not letters).
+  const letters = useMemo(() => [...phrase].filter((c) => !/\s/u.test(c)), [phrase]);
+  /** Letters in each word, so the automatic marking finds the spaces first. */
+  const wordLengths = useMemo(() => phrase.split(/\s+/u).map((w) => [...w].length).filter((n) => n > 0), [phrase]);
+  // A given text must fit in one line: about 400 units a letter and 250 a space.
+  const height = fixed
+    ? Math.round(Math.min(HEIGHT, Math.max(MIN_HEIGHT, (width * (CELL.top - CELL.bottom)) / (letters.length * 400 + (wordLengths.length - 1) * 250 + 300))))
+    : HEIGHT;
+  const moveHandle = height - 12;
+  const scale = height / (CELL.top - CELL.bottom);
   const toPx = useCallback((x: number, y: number) => [x * scale, (CELL.top - y) * scale] as const, [scale]);
   /** Font-unit height of a canvas row. */
   const yAt = useCallback((py: number) => CELL.top - py / scale, [scale]);
   /** Canvas x of a boundary at a canvas row. */
   const lineX = useCallback((b: Boundary, py: number) => boundaryX(b, yAt(py)) * scale, [scale, yAt]);
 
-  // Letters to cut (spaces separate words but are not letters).
-  const letters = useMemo(() => [...phrase].filter((c) => !/\s/u.test(c)), [phrase]);
   // Word number of each letter, to know which neighbours may form a pair.
   const wordOf = useMemo(() => {
     const out: number[] = [];
@@ -89,9 +108,9 @@ export function PhraseStudio({ onDone }: { onDone?: (saved: string[]) => void })
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const ctx = prepareCanvas(canvas, width, HEIGHT);
+    const ctx = prepareCanvas(canvas, width, height);
     const colors = themeColors(canvas);
-    drawGuides(ctx, width, HEIGHT, toPx, colors);
+    drawGuides(ctx, width, height, toPx, colors);
     const simulate = pointerTypeRef.current !== 'pen';
     if (stage === 'write') {
       ctx.fillStyle = colors.ink;
@@ -107,8 +126,8 @@ export function PhraseStudio({ onDone }: { onDone?: (saved: string[]) => void })
       ctx.beginPath();
       ctx.moveTo(edgeX(i - 1, 0, -50), 0);
       ctx.lineTo(edgeX(i, 0, width + 50), 0);
-      ctx.lineTo(edgeX(i, HEIGHT, width + 50), HEIGHT);
-      ctx.lineTo(edgeX(i - 1, HEIGHT, -50), HEIGHT);
+      ctx.lineTo(edgeX(i, height, width + 50), height);
+      ctx.lineTo(edgeX(i - 1, height, -50), height);
       ctx.closePath();
       ctx.clip();
       for (const s of strokesRef.current) drawStroke(ctx, s, toPx, style.weight * scale, simulate, true);
@@ -137,13 +156,13 @@ export function PhraseStudio({ onDone }: { onDone?: (saved: string[]) => void })
       ctx.lineWidth = active ? 2 : 1.5;
       ctx.beginPath();
       ctx.moveTo(lineX(b, LINE_TOP), LINE_TOP);
-      ctx.lineTo(lineX(b, HEIGHT - 6), HEIGHT - 6);
+      ctx.lineTo(lineX(b, height - 6), height - 6);
       ctx.stroke();
       ctx.setLineDash([]);
       // Bottom: move. Top: tilt (a ring, to tell them apart).
       ctx.fillStyle = colors.guideStrong;
       ctx.beginPath();
-      ctx.arc(lineX(b, MOVE_HANDLE), MOVE_HANDLE, 6, 0, Math.PI * 2);
+      ctx.arc(lineX(b, moveHandle), moveHandle, 6, 0, Math.PI * 2);
       ctx.fill();
       ctx.lineWidth = 2;
       ctx.fillStyle = colors.paper;
@@ -153,7 +172,7 @@ export function PhraseStudio({ onDone }: { onDone?: (saved: string[]) => void })
       ctx.stroke();
     });
     ctx.textAlign = 'start';
-  }, [width, toPx, lineX, stage, bounds, letters, style.weight, scale]);
+  }, [width, height, moveHandle, toPx, lineX, stage, bounds, letters, style.weight, scale]);
 
   useEffect(draw, [draw]);
   // Hover cursors belong to the marking stage only.
@@ -207,7 +226,7 @@ export function PhraseStudio({ onDone }: { onDone?: (saved: string[]) => void })
         next = { ...b, x: Math.min(Math.max(p.x - b.lean * p.y - drag.grab, lo), hi) };
       } else {
         // Tilt around the bottom handle.
-        const yPivot = yAt(MOVE_HANDLE);
+        const yPivot = yAt(moveHandle);
         const xPivot = boundaryX(b, yPivot);
         if (p.y - yPivot < 60) return;
         const lean = Math.min(Math.max((p.x - xPivot) / (p.y - yPivot), -0.8), 1.2);
@@ -234,8 +253,8 @@ export function PhraseStudio({ onDone }: { onDone?: (saved: string[]) => void })
     let bestD = 12;
     bounds.forEach((b, i) => {
       const tilt = Math.hypot(px - lineX(b, TILT_HANDLE), py - TILT_HANDLE);
-      const move = Math.hypot(px - lineX(b, MOVE_HANDLE), py - MOVE_HANDLE);
-      const line = py >= LINE_TOP && py <= HEIGHT ? Math.abs(px - lineX(b, py)) + 4 : Infinity;
+      const move = Math.hypot(px - lineX(b, moveHandle), py - moveHandle);
+      const line = py >= LINE_TOP && py <= height ? Math.abs(px - lineX(b, py)) + 4 : Infinity;
       if (tilt < bestD) {
         bestD = tilt;
         best = { i, mode: 'tilt' };
@@ -283,8 +302,17 @@ export function PhraseStudio({ onDone }: { onDone?: (saved: string[]) => void })
     draw();
   };
 
+  // The quick start moved to another piece of text: start that one afresh.
+  useEffect(() => {
+    if (fixed === undefined) return;
+    setPhrase(fixed);
+    setMessage(null);
+    clear();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fixed]);
+
   const toMark = () => {
-    setBounds(autoBounds(strokesRef.current, letters.length));
+    setBounds(autoBounds(strokesRef.current, wordLengths));
     setStage('mark');
     setMessage(null);
   };
@@ -316,7 +344,7 @@ export function PhraseStudio({ onDone }: { onDone?: (saved: string[]) => void })
     setMessage(`Сохранено: ${savedKeys.join(' ')}`);
     onDone?.(savedKeys);
     clear();
-    nextWord(savedKeys);
+    if (!fixed) nextWord(savedKeys);
   };
 
   const nextWord = (justSaved: string[] = []) => {
@@ -337,6 +365,12 @@ export function PhraseStudio({ onDone }: { onDone?: (saved: string[]) => void })
 
   return (
     <div className="phrase-studio">
+      {fixed !== undefined ? (
+        <div className="phrase-given" aria-label="Что написать">
+          {phrase}
+        </div>
+      ) : (
+      <>
       <div className="phrase-sets" role="tablist" aria-label="Язык">
         {(Object.keys(LANG_TITLES) as PhraseLang[]).map((l) => (
           <button key={l} role="tab" aria-selected={l === lang} className={l === lang ? 'active' : ''} onClick={() => chooseLang(l)}>
@@ -372,6 +406,8 @@ export function PhraseStudio({ onDone }: { onDone?: (saved: string[]) => void })
           {lang === 'math' ? 'Другая формула' : 'Другое слово'}
         </button>
       </div>
+      </>
+      )}
       <div className="phrase-canvas" ref={wrapRef}>
         <canvas
           ref={canvasRef}
@@ -384,7 +420,11 @@ export function PhraseStudio({ onDone }: { onDone?: (saved: string[]) => void })
         />
         {(stage === 'mark' || strokeCount === 0) && (
           <span className="canvas-hint">
-            {stage === 'write' ? 'Напишите слово целиком, слитно' : 'Нижний кружок двигает границу, верхний наклоняет'}
+            {stage === 'write'
+              ? fixed !== undefined
+                ? 'Напишите это одной строкой, как обычно пишете'
+                : 'Напишите слово целиком, слитно'
+              : 'Проверьте границы: нижний кружок двигает, верхний наклоняет'}
           </span>
         )}
       </div>
@@ -408,15 +448,14 @@ export function PhraseStudio({ onDone }: { onDone?: (saved: string[]) => void })
             <button className="btn ghost" onClick={clear} disabled={strokeCount === 0}>
               Очистить
             </button>
+            {actions}
           </>
         ) : (
           <>
             <button className="btn primary" onClick={() => void save()}>
-              Сохранить {letters.length} {letters.length === 1 ? 'букву' : letters.length < 5 ? 'буквы' : 'букв'}
+              {fixed !== undefined ? 'Сохранить и дальше →' : `Сохранить ${letters.length} ${letters.length === 1 ? 'букву' : letters.length < 5 ? 'буквы' : 'букв'}`}
             </button>
-            <label className="check inline">
-              <input type="checkbox" checked={savePairs} onChange={(e) => setSavePairs(e.target.checked)} />и пары букв
-            </label>
+            <Toggle label="и пары букв" checked={savePairs} onChange={setSavePairs} />
             <button className="btn" onClick={() => setStage('write')}>
               ← Назад к письму
             </button>
@@ -425,7 +464,7 @@ export function PhraseStudio({ onDone }: { onDone?: (saved: string[]) => void })
             </button>
           </>
         )}
-        {message && <span className="muted small">{message}</span>}
+        {message && fixed === undefined && <span className="muted small">{message}</span>}
       </div>
     </div>
   );

@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { addSample, useHandwriting } from '../engine/handwriting';
 import { detectAnchors } from '../model/anchors';
 import { uid } from '../model/types';
@@ -22,7 +23,8 @@ export function MissingGlyphPopover({ char, rect, onClose }: Props) {
   const below = rect.bottom + 330 < window.innerHeight;
   const top = below ? rect.bottom + 8 : Math.max(rect.top - 338, 12);
 
-  return (
+  // On the page itself, not in the zoomed stack of sheets (see zoom.ts).
+  return createPortal(
     <div className="popover" style={{ left, top, width }} role="dialog" aria-label={`Написать букву ${char}`}>
       <header>
         <strong>
@@ -51,6 +53,7 @@ export function MissingGlyphPopover({ char, rect, onClose }: Props) {
           Готово
         </button>
       </footer>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -1,3 +1,4 @@
+import { Help } from '../ui/kit';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CodeEditor } from '../blocks/CodeEditor';
 import { sketchErrors } from './render';
@@ -55,7 +56,14 @@ export function SketchPanel({ code, onChange, onHelp, onPick }: Props) {
       ) : null}
       {onPick && (
         <div className="row sketch-pick">
-          <span className="muted small">С бланка:</span>
+          <span className="small">С бланка:</span>
+          <Help>
+            <dl>
+              <div><dt>Точка</dt><dd>щелчок по напечатанной точке записывает её в команды (A_1 = (…), Скрыть(A_1))</dd></div>
+              <div><dt>По проекциям</dt><dd>точка в пространстве: щелчок по фронтальной проекции, потом по горизонтальной — A = (x, y, z)</dd></div>
+              <div><dt>Начало</dt><dd>начало координат чертежа — точка бланка (обычно 0 на оси x₁₂): НаБланке(x, y)</dd></div>
+            </dl>
+          </Help>
           <button className="btn small" onClick={() => onPick('point')} title="Щелчок по напечатанной точке записывает её в команды (A_1 = (…), Скрыть(A_1))">
             ⌖ Точка
           </button>
@@ -71,11 +79,8 @@ export function SketchPanel({ code, onChange, onHelp, onPick }: Props) {
         <button className="btn small primary" onClick={onHelp}>
           Все команды и запрос для нейронки
         </button>
-        <span className="muted small">
-          {errors.length
-            ? 'Строки с ошибками пропущены, остальное нарисовано.'
-            : 'Чертёж обновляется сразу. Ответ нейронки вставляйте целиком, строки ``` не мешают.'}
-        </span>
+        {errors.length > 0 && <span className="status-line">Строки с ошибками пропущены, остальное нарисовано.</span>}
+        <Help>Чертёж обновляется сразу. Ответ нейронки вставляйте целиком, строки ``` не мешают.</Help>
       </div>
     </>
   );

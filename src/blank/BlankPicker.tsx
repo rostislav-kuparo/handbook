@@ -1,3 +1,4 @@
+import { Help } from '../ui/kit';
 // The pipette over a blank: a click on a printed point writes it into the
 // drawing's commands. It sticks to printed points, crossings and line ends
 // (Alt: exactly where clicked) and shows them magnified next to the cursor.
@@ -179,7 +180,7 @@ export function BlankPicker({ on, sheet, mode, code, onCode, onClose }: Props) {
     <div ref={overlay} className="blank-picker no-print" onMouseMove={move} onMouseDown={click} onMouseLeave={() => setHover(null)} contentEditable={false}>
       <div className="blank-picker-bar" onMouseDown={(e) => e.stopPropagation()}>
         <span>{hint}</span>
-        <span className="muted">Прилипает к точкам, пересечениям и концам линий · Alt — точно где щёлкнули · Esc — выйти</span>
+        <Help>Прилипает к точкам, пересечениям и концам линий. Alt — точно где щёлкнули, Esc — выйти.</Help>
         {note && <span className="blank-picker-note">{note}</span>}
         <button className="btn small" onClick={onClose}>
           Готово

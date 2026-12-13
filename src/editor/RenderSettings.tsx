@@ -1,16 +1,17 @@
 import { useState } from 'react';
 import { updateStyle, useHandwriting } from '../engine/handwriting';
+import { Choice, Range, Toggle, Toggles } from '../ui/kit';
 import { Check, Slider, type SliderDef } from '../ui/StyleControls';
 import { saveWear, useWear } from '../wear/settings';
 import type { LayerShow, PrinterKind, WearSettings } from '../wear/wear';
 
 /** The stages of a rendered sheet that can be left out (and are left out of the files too). */
-const SHOWN: { key: keyof LayerShow; label: string; hint: string }[] = [
-  { key: 'print', label: 'печать бланка', hint: 'напечатанный бланк под текстом' },
-  { key: 'drawings', label: 'чертежи', hint: 'линии чертежей и графиков' },
-  { key: 'text', label: 'текст', hint: 'буквы, надписи, подписи' },
-  { key: 'wear', label: 'следы', hint: 'потёртости, ластик, проколы циркуля' },
-  { key: 'folds', label: 'складки', hint: 'складки бумаги' },
+const SHOWN: { key: keyof LayerShow; label: string; help: string }[] = [
+  { key: 'print', label: 'Печать бланка', help: 'напечатанный бланк под текстом' },
+  { key: 'drawings', label: 'Чертежи', help: 'линии чертежей и графиков' },
+  { key: 'text', label: 'Текст', help: 'буквы, надписи, подписи' },
+  { key: 'wear', label: 'Следы', help: 'потёртости, ластик, проколы циркуля' },
+  { key: 'folds', label: 'Складки', help: 'складки бумаги' },
 ];
 
 const LINES: SliderDef[] = [
@@ -40,58 +41,55 @@ function WearPart() {
   const set = (patch: Partial<WearSettings>) => void saveWear({ ...wear, ...patch });
   return (
     <section>
-      <div className="render-show" title="Что видно на отрендеренном листе — и что попадёт в печать и файлы">
-        <span className="small muted">Показывать:</span>
-        {SHOWN.map((x) => (
-          <label key={x.key} className="check inline small" title={x.hint}>
-            <input type="checkbox" checked={wear.show[x.key]} onChange={(e) => set({ show: { ...wear.show, [x.key]: e.target.checked } })} />
-            {x.label}
-          </label>
-        ))}
-      </div>
-      <label className="slider" title="Каким принтером напечатан бланк: на экране, в файлах и на снимке «На столе»">
-        <span>Принтер бланка</span>
-        <select value={wear.printer} onChange={(e) => set({ printer: e.target.value as PrinterKind })}>
-          <option value="new">новый</option>
-          <option value="usual">обычный</option>
-          <option value="tired">уставший</option>
-        </select>
-      </label>
-      <label className="check" title="Видно после «Отрендерить»; пока включено — и при печати, в PDF, PNG, SVG и «На столе»">
-        <input type="checkbox" checked={wear.on} onChange={(e) => set({ on: e.target.checked })} />
-        Следы работы: потёртости карандаша, ластик, проколы циркуля
-      </label>
+      <Toggles
+        label="Показывать на листе"
+        help="Что видно на отрендеренном листе — и что попадёт в печать и файлы."
+        items={SHOWN}
+        value={wear.show}
+        onChange={(key, on) => set({ show: { ...wear.show, [key]: on } })}
+      />
+      <Choice
+        label="Принтер бланка"
+        help="Каким принтером напечатан бланк: на экране, в файлах и на снимке «На столе»."
+        value={wear.printer}
+        options={[
+          { value: 'new', label: 'Новый' },
+          { value: 'usual', label: 'Обычный' },
+          { value: 'tired', label: 'Уставший' },
+        ]}
+        onChange={(printer: PrinterKind) => set({ printer })}
+      />
+      <Toggle
+        label="Следы работы"
+        help="Потёртости карандаша, ластик, проколы циркуля. Видно после «Отрендерить»; пока включено — и при печати, в PDF, PNG, SVG и «На столе»."
+        checked={wear.on}
+        onChange={(on) => set({ on })}
+      />
       {wear.on && (
         <>
           {WEAR_SLIDERS.map((s) => (
-            <label key={s.key} className="slider" title={s.hint}>
-              <span>
-                {s.label} <output>{String(wear[s.key])}</output>
-              </span>
-              <input type="range" min={s.min} max={s.max} step={s.step} value={wear[s.key]} onChange={(e) => set({ [s.key]: Number(e.target.value) })} />
-            </label>
+            <Range key={s.key} label={s.label} help={s.hint} value={wear[s.key]} min={s.min} max={s.max} step={s.step} onChange={(v) => set({ [s.key]: v })} />
           ))}
-          <label className="slider" title="Куда рука смазывает графит: правша — вправо и вниз от линий">
-            <span>Рука</span>
-            <select value={wear.hand} onChange={(e) => set({ hand: e.target.value === 'left' ? 'left' : 'right' })}>
-              <option value="right">правая</option>
-              <option value="left">левая</option>
-            </select>
-          </label>
-          <label className="check" title="Кроме мягких складок изредка — острый залом">
-            <input type="checkbox" checked={wear.sharp} onChange={(e) => set({ sharp: e.target.checked })} />
-            Острые заломы
-          </label>
-          <label className="check" title="В центрах окружностей и дуг, начерченных циркулем">
-            <input type="checkbox" checked={wear.holes} onChange={(e) => set({ holes: e.target.checked })} />
-            Проколы иглы циркуля
-          </label>
-          <button className="btn small" onClick={() => set({ seed: wear.seed + 1 })} title="Те же настройки, другие места следов и складок">
-            ↺ Другие следы
-          </button>
-          <button className="btn small" onClick={() => set({ printerSeed: wear.printerSeed + 1 })} title="Другие полосы, пятна и точки тонера">
-            ↺ Другой принтер
-          </button>
+          <Choice
+            label="Рука"
+            help="Куда рука смазывает графит: у правши — вправо и вниз от линий."
+            value={wear.hand}
+            options={[
+              { value: 'right', label: 'Правая' },
+              { value: 'left', label: 'Левая' },
+            ]}
+            onChange={(hand) => set({ hand })}
+          />
+          <Toggle label="Острые заломы" help="Кроме мягких складок изредка — острый залом." checked={wear.sharp} onChange={(sharp) => set({ sharp })} />
+          <Toggle label="Проколы иглы циркуля" help="В центрах окружностей и дуг, начерченных циркулем." checked={wear.holes} onChange={(holes) => set({ holes })} />
+          <div className="button-pair">
+            <button className="btn big" onClick={() => set({ seed: wear.seed + 1 })}>
+              ↺ Другие следы
+            </button>
+            <button className="btn big" onClick={() => set({ printerSeed: wear.printerSeed + 1 })}>
+              ↺ Другой принтер
+            </button>
+          </div>
         </>
       )}
     </section>
@@ -119,6 +117,7 @@ export function RenderSettings() {
           Следы
         </button>
       </div>
+      <div key={part} className="fade-in">
       {part === 'wear' ? (
         <WearPart />
       ) : part === 'lines' ? (
@@ -132,29 +131,29 @@ export function RenderSettings() {
           {SPACING.map((s) => (
             <Slider key={s.key} s={s} style={style} />
           ))}
-          <label className="slider" title="Сколько разных вариантов каждой буквы чередуется в тексте">
-            <span>Вариантов каждой буквы</span>
-            <select value={style.variants} onChange={(e) => updateStyle({ variants: Number(e.target.value) })}>
-              {[1, 3, 5, 7, 11, 13].map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-          </label>
-          <Check k="connect" label="Слитное письмо (соединять по точкам входа/выхода)" style={style} />
+          <Choice
+            label="Вариантов каждой буквы"
+            help="Сколько разных вариантов каждой буквы чередуется в тексте."
+            small
+            value={style.variants}
+            options={[1, 3, 5, 7, 11, 13].map((n) => ({ value: n, label: n }))}
+            onChange={(variants) => updateStyle({ variants })}
+          />
+          <Check k="connect" label="Слитное письмо" help="Соединять буквы по точкам входа и выхода." style={style} />
           <Check
             k="bridge"
-            label="Соединять в рендере живым штрихом: буквы не гнутся, связка идёт от выхода к началу следующей, даже если она написана без входа"
+            label="Связки живым штрихом"
+            help="В рендере буквы не гнутся: связка идёт от выхода буквы к началу следующей, даже если та написана без входа."
             style={style}
           />
-          <Check k="kerning" label="Оптический кернинг (Г, Т, У, точки — ближе)" style={style} />
-          <Check k="pairs" label="Использовать записанные пары букв (ст, но…)" style={style} />
-          <button className="btn small" onClick={() => updateStyle({ seed: style.seed + 1 })} title="Другой выбор вариантов букв во всём тексте">
-            Перемешать случайность
+          <Check k="kerning" label="Оптический кернинг" help="Г, Т, У, точки и запятые встают ближе к соседям." style={style} />
+          <Check k="pairs" label="Записанные пары букв" help="Где есть записанная пара (ст, но…), она пишется целиком." style={style} />
+          <button className="btn big wide" onClick={() => updateStyle({ seed: style.seed + 1 })}>
+            ↺ Перемешать варианты букв
           </button>
         </section>
       )}
+      </div>
     </>
   );
 }

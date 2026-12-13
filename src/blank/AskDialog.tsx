@@ -10,6 +10,7 @@ import { blankSheet, type Blank, type BlankMark } from './blank';
 import { findMarks, freeAreas, markAt, markedPicture, markMm, marksOf, sortMarks, type Area } from './marks';
 import { blankPrompt, DEFAULT_ASK, type AskChoice } from './prompt';
 import { snapper } from './snap';
+import { Help, Modal } from '../ui/kit';
 
 const ASK_KEY = 'blank.ask';
 
@@ -30,9 +31,6 @@ export function AskDialog({ blank, onClose }: { blank: Blank; onClose: () => voi
       setAreas(await freeAreas(blank));
       setMarks(await marksOf(blank, (m) => void db.blanks.update(blank.id, { marks: m })));
     })().catch((err) => setNote(`Не удалось разметить бланк: ${String(err)}`));
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', esc);
-    return () => window.removeEventListener('keydown', esc);
   }, [blank.id]);
 
   // The picture's memory is given back when the dialog closes.
@@ -120,40 +118,40 @@ export function AskDialog({ blank, onClose }: { blank: Blank; onClose: () => voi
   };
 
   return (
-    <div className="sketch-help-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="sketch-help ask-dialog" role="dialog" aria-modal="true" aria-label="Спросить нейронку">
-        <header className="ask-head">
-          <h3>Заполнить бланк с нейронкой</h3>
-          <button className="rail-btn" onClick={onClose} aria-label="Закрыть" title="Закрыть (Esc)">
-            ✕
-          </button>
-        </header>
+    <Modal
+      title="Заполнить бланк с нейронкой"
+      help="Щелчок по метке на картинке убирает её, по точке бланка — добавляет (Alt — точно где щёлкнули)."
+      onClose={onClose}
+      width={1100}
+      className="ask-dialog"
+    >
         <div className="ask-body">
           <div className="ask-picture">
             {picture ? (
               <img src={picture.url} alt="Бланк с разметкой для нейронки" onClick={(e) => void clickPicture(e)} title="Щелчок по метке убирает её, по точке бланка — добавляет (Alt — точно где щёлкнули)" />
             ) : (
-              <p className="muted">{busy}</p>
+              <p className="status-line">{busy}</p>
             )}
           </div>
           <aside className="ask-side">
             <ol className="ask-steps">
               <li>
-                <button className="btn primary" disabled={!picture} onClick={() => void copyPicture()}>
+                <button className="btn primary big" disabled={!picture} onClick={() => void copyPicture()}>
                   Копировать картинку
                 </button>
-                <span className="muted small">и вставить в чат с нейронкой</span>
+                <Help>И вставить в чат с нейронкой.</Help>
               </li>
               <li>
-                <button className="btn primary" disabled={!marks} onClick={() => void copyPrompt()}>
+                <button className="btn primary big" disabled={!marks} onClick={() => void copyPrompt()}>
                   Копировать запрос
                 </button>
-                <span className="muted small">вставить туда же и отправить</span>
+                <Help>Вставить туда же и отправить.</Help>
               </li>
               <li>
-                <span className="small">
+                <span className="small">Вставить ответ в документ</span>
+                <Help>
                   Ответ скопировать кнопкой «Копировать» у блока кода и нажать <kbd>Ctrl+V</kbd> в документе: задания лягут на бланк.
-                </span>
+                </Help>
               </li>
             </ol>
             <label className="ask-field">
@@ -172,8 +170,8 @@ export function AskDialog({ blank, onClose }: { blank: Blank; onClose: () => voi
               <span>Пожелания</span>
               <textarea rows={3} value={ask.wishes} onChange={(e) => changeAsk({ wishes: e.target.value })} placeholder="например: развёртку крупнее" />
             </label>
-            <p className="muted small">
-              Точек: {marks?.length ?? '…'}, свободных мест: {areas.length}. Щелчок по метке на картинке убирает её, по точке бланка — добавляет.{' '}
+            <p className="status-line">
+              Точек: {marks?.length ?? '…'}, свободных мест: {areas.length}.{' '}
               <button className="link-btn" onClick={() => void findAgain()}>
                 ↺ найти заново
               </button>
@@ -181,7 +179,6 @@ export function AskDialog({ blank, onClose }: { blank: Blank; onClose: () => voi
             {note && <p className="ask-note small">{note}</p>}
           </aside>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

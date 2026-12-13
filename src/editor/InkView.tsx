@@ -19,6 +19,7 @@ import { numberOf, PageContext, paperVars, Sheet, type BlankOnSheet } from './Pa
 import { documentPages, mix32, type PageExport } from './exporters';
 import { wearCanvas, type WearSettings, type WorkMap } from '../wear/wear';
 import { reliefOf, shadeOverlay } from '../wear/relief';
+import { ZoomBox, zoomedStyle } from './ZoomBox';
 
 interface Props {
   docId: string;
@@ -321,7 +322,8 @@ export function InkView({ docId, title, firstNumber, drawPen, content, fontSize,
   return (
     <PageContext.Provider value={geo}>
       <DrawPenContext.Provider value={drawPen}>
-      <div ref={stackRef} className="ink-stack" style={{ ...paperVars(fontSize, ink), ...printSize, width: geo.sheet.w, zoom: zoom === 1 ? undefined : zoom }}>
+      <ZoomBox zoom={zoom} width={geo.sheet.w}>
+      <div ref={stackRef} className="ink-stack" data-zoom={zoom} style={{ ...paperVars(fontSize, ink), ...printSize, width: geo.sheet.w, ...zoomedStyle(zoom) }}>
         {!a4 && <style>{`@media print { @page { size: ${mm(geo.sheet.w)} ${mm(geo.sheet.h)}; } }`}</style>}
         {printShrink < 1 && <style>{`@media print { .ink-stack .sheet { transform: scale(${printShrink}); transform-origin: 50% 50%; } }`}</style>}
         {stale && !busy && (
@@ -452,6 +454,7 @@ export function InkView({ docId, title, firstNumber, drawPen, content, fontSize,
           <p className="ink-missing no-print">Ещё не написаны (показаны обычным шрифтом): {missing.join(' ')}</p>
         )}
       </div>
+      </ZoomBox>
       </DrawPenContext.Provider>
     </PageContext.Provider>
   );

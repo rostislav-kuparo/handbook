@@ -5,6 +5,7 @@ import { createDocument, exportEverything, exportHandwriting, getSetting, import
 import { saveFile } from '../util/download';
 import { flushWrites } from '../util/flush';
 import { pickJsonFile } from '../util/pickFile';
+import { choose, tell, tellError } from '../ui/kit';
 
 /** The full backup also carries «Мои столы» (their photos make it large). */
 export const BACKUP_DESKS_KEY = 'backup.desks';
@@ -23,18 +24,18 @@ export async function openJson() {
       const n = await importEverything(data);
       const desks = Array.isArray(data.desks) ? await importDesks(data.desks) : 0;
       if (Array.isArray(data.blanks)) await importBlanks(data.blanks);
-      alert(`Загружено из резервной копии: документов — ${n.documents}, вариантов букв — ${n.samples}${desks ? `, столов — ${desks}` : ''}.`);
+      void tell(`Документов — ${n.documents}, вариантов букв — ${n.samples}${desks ? `, столов — ${desks}` : ''}.`, 'Резервная копия загружена');
       return;
     }
     if (data?.format === 'handbook-handwriting') {
       await importHandwriting(data, false);
-      alert(`Почерк добавлен: вариантов букв — ${data.samples.length}.`);
+      void tell(`Вариантов букв — ${data.samples.length}.`, 'Почерк добавлен');
       return;
     }
     if (data?.format !== 'handbook-document' || !data.content) throw new Error('Это не файл Handbook (.json)');
     showDocument((await createDocument(String(data.title ?? 'Без названия'), data.content)).id);
   } catch (err) {
-    alert(String(err));
+    void tellError('Не удалось открыть файл', err);
   }
 }
 
@@ -58,9 +59,13 @@ export async function loadHandwriting() {
   if (!file) return;
   try {
     const data = JSON.parse(file.text);
-    const replace = confirm('Заменить текущий почерк? «Отмена» — добавить образцы к текущим.');
-    await importHandwriting(data, replace);
+    const how = await choose('Загрузить почерк', `В файле вариантов букв — ${data?.samples?.length ?? 0}. Что сделать с почерком, который уже есть?`, [
+      { id: 'add', label: 'Добавить к нему' },
+      { id: 'replace', label: 'Заменить его' },
+    ]);
+    if (!how) return;
+    await importHandwriting(data, how === 'replace');
   } catch (err) {
-    alert(String(err));
+    void tellError('Не удалось загрузить почерк', err);
   }
 }

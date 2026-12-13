@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { DownloadIcon } from './ui/icons';
 import { useLive } from './util/useLive';
+import { Help } from './ui/kit';
 import {
   clearExportHistory,
   EXPORTED_EVENT,
@@ -71,7 +72,14 @@ export function ExportsButton() {
       {open && (
         <div className="exports-panel" role="dialog" aria-label="История экспорта">
           <div className="exports-head">
-            <strong>Экспорт</strong>
+            <strong className="with-help">
+              Экспорт
+              <Help>
+                {desktop
+                  ? 'Файлы сохраняются в папку «Загрузки».'
+                  : 'Файлы сохранены в папку загрузок браузера. Открыть папку можно в настольном приложении.'}
+              </Help>
+            </strong>
             <button className="link-btn" onClick={() => void clearExportHistory().then(() => setOpen(false))}>
               Очистить
             </button>
@@ -101,11 +109,6 @@ export function ExportsButton() {
               </li>
             ))}
           </ul>
-          <p className="muted small exports-foot">
-            {desktop
-              ? 'Файлы сохраняются в папку «Загрузки».'
-              : 'Файлы сохранены в папку загрузок браузера. Открыть папку можно в настольном приложении.'}
-          </p>
         </div>
       )}
     </div>

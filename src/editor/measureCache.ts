@@ -6,7 +6,6 @@
 // moves the words changes: that is what the stamp tells.
 import type { Node as PMNode } from '@tiptap/pm/model';
 import type { EditorView } from '@tiptap/pm/view';
-import { zoomOf } from './zoom';
 
 const epochs = new WeakMap<HTMLElement, number>();
 
@@ -18,9 +17,12 @@ export function voidMeasures(dom: HTMLElement) {
   epochs.set(dom, (epochs.get(dom) ?? 0) + 1);
 }
 
-/** What the line breaks were measured under; a paragraph measured under the same stamp need not be measured again. */
+/**
+ * What the line breaks were measured under; a paragraph measured under the same stamp need not be measured again.
+ * Not the zoom: the sheets are laid out at 100 % and only drawn larger (see zoom.ts), the words stay where they are.
+ */
 export function measureStamp(view: EditorView, fontPx: number): string {
-  return [epochs.get(view.dom) ?? 0, fontPx, view.dom.clientWidth, zoomOf(view.dom), window.devicePixelRatio].join('|');
+  return [epochs.get(view.dom) ?? 0, fontPx, view.dom.clientWidth, window.devicePixelRatio].join('|');
 }
 
 /**

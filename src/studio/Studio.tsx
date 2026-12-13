@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { HAND_FONT_STACK } from '../engine/constants';
 import { addSample, deleteSample, updateSample, useHandwriting } from '../engine/handwriting';
 import { TEX_CHARS } from '../editor/tex';
@@ -10,13 +10,17 @@ import { Stroke, uid } from '../model/types';
 import { SketchFigure } from '../sketch/SketchFigure';
 import { getSetting, setSetting } from '../storage/db';
 import { CaptureCanvas } from './CaptureCanvas';
+import { AlignCheck } from './AlignCheck';
 import { PhraseStudio } from './PhraseStudio';
+import { QuickStart } from './QuickStart';
 import { TARGET_VARIANTS } from './phrasePicker';
 import { SampleThumb } from './SampleThumb';
 import { LetterSettings } from './LetterSettings';
 import { SynthPreview } from './SynthPreview';
+import { Help } from '../ui/kit';
+import { fadeAgain } from '../ui/kit';
 
-type Mode = 'letters' | 'phrase';
+type Mode = 'letters' | 'phrase' | 'quick' | 'check';
 
 const KNOWN = new Set(CHAR_GROUPS.flatMap((g) => g.chars));
 
@@ -64,6 +68,9 @@ function GroupProgress({ chars, counts }: { chars: string[]; counts: (ch: string
 export function Studio() {
   const { byChar, style, derived, learned } = useHandwriting();
   const [mode, setMode] = useState<Mode>('letters');
+  // «Буквы и пары» ↔ «Напиши фразу»: the workbench fades in.
+  const bench = useRef<HTMLElement>(null);
+  useEffect(() => fadeAgain(bench.current), [mode]);
   const [current, setCurrent] = useState('а');
   const [shelf, setShelf] = useState<Shelf>('cyr-lower');
   const [phrase, setPhrase] = useState(PANGRAM);
@@ -231,7 +238,7 @@ export function Studio() {
         </div>
       </aside>
 
-      <section className="workbench">
+      <section className="workbench" ref={bench}>
         <div className="pill mode-switch" role="tablist">
           <button role="tab" aria-selected={mode === 'letters'} className={mode === 'letters' ? 'on' : ''} onClick={() => setMode('letters')}>
             Буквы и пары
@@ -239,9 +246,36 @@ export function Studio() {
           <button role="tab" aria-selected={mode === 'phrase'} className={mode === 'phrase' ? 'on' : ''} onClick={() => setMode('phrase')}>
             Напиши фразу
           </button>
+          <button
+            role="tab"
+            aria-selected={mode === 'quick'}
+            className={mode === 'quick' ? 'on' : ''}
+            onClick={() => setMode('quick')}
+            title="Несколько коротких строк — и почерк готов"
+          >
+            Быстрый вход
+          </button>
+          <button
+            role="tab"
+            aria-selected={mode === 'check'}
+            className={mode === 'check' ? 'on' : ''}
+            onClick={() => setMode('check')}
+            title="Проверка новой автоматической разрезки фраз на буквы"
+          >
+            Проверка разрезки
+          </button>
         </div>
 
-        {mode === 'phrase' ? (
+        {mode === 'check' ? (
+          <AlignCheck />
+        ) : mode === 'quick' ? (
+          <QuickStart
+            onOpen={(ch) => {
+              setShelf(shelfOf(ch));
+              open(ch);
+            }}
+          />
+        ) : mode === 'phrase' ? (
           <PhraseStudio />
         ) : (
           <>
@@ -252,9 +286,10 @@ export function Studio() {
                   · {variants.length}
                 </span>
                 {(learned[current] ?? 0) > 0 && (
-                  <span className="muted small" title="Направлений изменчивости вашего письма, которые выучила модель: новые варианты берутся из этого разброса">
-                    модель: {learned[current]}
-                  </span>
+                  <>
+                    <span className="muted small">модель: {learned[current]}</span>
+                    <Help>Направлений изменчивости вашего письма, которые выучила модель: новые варианты берутся из этого разброса.</Help>
+                  </>
                 )}
               </div>
             </header>
@@ -297,11 +332,13 @@ export function Studio() {
 
             {point ? (
               <section className="variants">
-                <h3>Так выйдет на чертеже</h3>
-                <p className="muted small">
-                  Рисуйте вокруг перекрестия — это само место точки. Размер как на бумаге рядом с буквами, пунктир — обычный размер. Каждая точка чертежа берёт один из вариантов, пока их нет — рисует
-                  программа.
-                </p>
+                <h3 className="with-help">
+                  Так выйдет на чертеже
+                  <Help>
+                    Рисуйте вокруг перекрестия — это само место точки. Размер как на бумаге рядом с буквами, пунктир — обычный размер. Каждая точка чертежа берёт один из
+                    вариантов, пока их нет — рисует программа.
+                  </Help>
+                </h3>
                 <div className="point-demo">
                   <SketchFigure code={pointDemo(current)} fontSize={26} />
                 </div>

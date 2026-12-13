@@ -1,5 +1,6 @@
 import { DEFAULT_DRAW_PEN, DRAW_PEN_RANGES, type DrawPen } from '../editor/page';
 import { GRAPHITE } from './render';
+import { Choice, Range, Toggle } from '../ui/kit';
 
 /** Colours for drawings; null is «auto»: the text's ink for a pen, graphite for a pencil. */
 const COLORS: { name: string; color: string }[] = [
@@ -33,14 +34,14 @@ export function DrawPenPicker({ value, onChange, textInk }: Props) {
   const known = value.color === null || COLORS.some((c) => c.color === value.color);
   return (
     <div className="draw-pen">
-      <div className="segmented" role="group" aria-label="Чем рисовать">
-        <button className={!pencil ? 'on' : ''} onClick={() => onChange({ ...value, tool: 'pen' })} title="Ровная линия чернилами">
-          ✒ Ручка
-        </button>
-        <button className={pencil ? 'on' : ''} onClick={() => onChange({ ...value, tool: 'pencil' })} title="Тонкая серая линия с зерном бумаги">
-          ✎ Карандаш
-        </button>
-      </div>
+      <Choice
+        value={value.tool}
+        options={[
+          { value: 'pen', label: '✒ Ручка', help: 'ровная линия чернилами' },
+          { value: 'pencil', label: '✎ Карандаш', help: 'тонкая серая линия с зерном бумаги' },
+        ]}
+        onChange={(tool) => onChange({ ...value, tool })}
+      />
       <div className="swatches" role="group" aria-label="Цвет линий">
         <button
           className={`swatch auto ${value.color === null ? 'on' : ''}`}
@@ -64,38 +65,31 @@ export function DrawPenPicker({ value, onChange, textInk }: Props) {
         </label>
       </div>
       {pencil && (
-        <label className="check inline small">
-          <input type="checkbox" checked={value.labelsInPen} onChange={(e) => onChange({ ...value, labelsInPen: e.target.checked })} />
-          Подписи — ручкой, как текст
-        </label>
+        <Toggle label="Подписи ручкой, как текст" checked={value.labelsInPen} onChange={(labelsInPen) => onChange({ ...value, labelsInPen })} />
       )}
       {pencil && (
-        <label className="check inline small" title="Окружности и дуги от 6 мм — ровный радиус и нажим, прокол иглы в центре. На бланке — всегда">
-          <input type="checkbox" checked={value.compass} onChange={(e) => onChange({ ...value, compass: e.target.checked })} />
-          Дуги циркулем
-        </label>
+        <Toggle
+          label="Дуги циркулем"
+          help="Окружности и дуги от 6 мм — ровный радиус и нажим, прокол иглы в центре. На бланке — всегда."
+          checked={value.compass}
+          onChange={(compass) => onChange({ ...value, compass })}
+        />
       )}
       <div className="draw-pen-sliders">
         {SLIDERS.map((s) => {
           const [min, max] = DRAW_PEN_RANGES[s.key];
           return (
-            <label key={s.key} title={s.hint}>
-              <span>
-                {s.label}{' '}
-                <output>
-                  {s.unit ?? ''}
-                  {value[s.key].toFixed(2).replace(/\.?0+$/, '')}
-                </output>
-              </span>
-              <input
-                type="range"
-                min={min}
-                max={max}
-                step={0.05}
-                value={value[s.key]}
-                onChange={(e) => onChange({ ...value, [s.key]: Number(e.target.value) })}
-              />
-            </label>
+            <Range
+              key={s.key}
+              label={s.label}
+              help={s.hint}
+              value={value[s.key]}
+              min={min}
+              max={max}
+              step={0.05}
+              format={(v) => `${s.unit ?? ''}${v.toFixed(2).replace(/\.?0+$/, '')}`}
+              onChange={(v) => onChange({ ...value, [s.key]: v })}
+            />
           );
         })}
         {SLIDERS.some((s) => value[s.key] !== DEFAULT_DRAW_PEN[s.key]) && (

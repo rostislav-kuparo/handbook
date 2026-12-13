@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { isDesktop } from '../util/download';
 import { flushWrites } from '../util/flush';
 import { WebMenu, type CommandId } from './menu';
@@ -8,14 +8,6 @@ const appWindow = async () => (await import('@tauri-apps/api/window')).getCurren
 /** Minimise, maximise / restore, close: the window has no frame of its own. */
 function WindowButtons() {
   const [maximized, setMaximized] = useState(false);
-  // Hovering «Развернуть» opens Windows 11's snap layouts, as on a window with a frame.
-  const snapTimer = useRef<number | undefined>(undefined);
-  const snapLater = () => {
-    snapTimer.current = window.setTimeout(() => {
-      void import('@tauri-apps/api/core').then(({ invoke }) => invoke('snap_layouts')).catch(() => {});
-    }, 500);
-  };
-  const snapCancel = () => window.clearTimeout(snapTimer.current);
   useEffect(() => {
     let off: (() => void) | undefined;
     let gone = false;
@@ -39,13 +31,11 @@ function WindowButtons() {
           <path d="M0 5.5h10" stroke="currentColor" />
         </svg>
       </button>
+      {/* Over it lies a native overlay (tauri-plugin-snap-layout): it maximises on a click and opens
+          Windows 11's snap layouts on hover, as a real frame's button does; the click here is the fallback. */}
       <button
-        onClick={() => {
-          snapCancel();
-          void appWindow().then((w) => w.toggleMaximize());
-        }}
-        onMouseEnter={snapLater}
-        onMouseLeave={snapCancel}
+        id="snap-btn"
+        onClick={() => void appWindow().then((w) => w.toggleMaximize())}
         aria-label={maximized ? 'Свернуть в окно' : 'Развернуть'}
       >
         <svg viewBox="0 0 10 10" width="10" height="10" aria-hidden fill="none" stroke="currentColor">

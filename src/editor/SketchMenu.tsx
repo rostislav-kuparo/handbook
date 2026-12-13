@@ -6,6 +6,7 @@ import { DrawingIcon } from '../ui/icons';
 import { DefaultsRow } from './DefaultsRow';
 import type { PageSetup } from './page';
 import { countSketchFences } from './sketchFences';
+import { MenuItem } from '../ui/kit';
 
 interface Props {
   editor: Editor | null;
@@ -32,26 +33,16 @@ export function SketchMenu({ editor, ink, setup, onChange }: Props) {
         <DrawingIcon />
       </summary>
       <div className="menu-items sketch-menu">
-        <button
-          disabled={ink || !editor}
+        <MenuItem disabled={ink || !editor}
           onClick={(e) => {
             close(e.currentTarget);
             editor?.chain().focus().insertHtmlBlock({ kind: 'sketch', title: 'Чертёж', code: '' }).run();
-          }}
-        >
-          <strong>Вставить чертёж</strong>
-          <span className="muted small">командами GeoGebra, вашим почерком</span>
-        </button>
-        <button
-          disabled={ink || !editor || fences === 0}
+          }} label={<>Вставить чертёж</>} help={<>командами GeoGebra, вашим почерком</>} />
+        <MenuItem disabled={ink || !editor || fences === 0}
           onClick={(e) => {
             close(e.currentTarget);
             editor?.chain().focus().convertSketchFences().run();
-          }}
-        >
-          <strong>Найти чертежи в тексте{fences > 0 ? ` (${fences})` : ''}</strong>
-          <span className="muted small">команды между ``` или ёёё</span>
-        </button>
+          }} label={<>Найти чертежи в тексте{fences > 0 ? ` (${fences})` : ''}</>} help={<>команды между ``` или ёёё</>} />
         <button
           onClick={(e) => {
             close(e.currentTarget);

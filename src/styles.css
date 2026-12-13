@@ -301,7 +301,8 @@ kbd {
   background: transparent;
   color: var(--text);
 }
-.window-buttons button:hover {
+.window-buttons button:hover,
+.window-buttons button.is-hovered {
   background: color-mix(in srgb, var(--line) 75%, transparent);
 }
 .window-buttons button.close:hover {
@@ -605,10 +606,16 @@ kbd {
 }
 
 /* ---------- A4 paper ---------- */
+/* The room of the stack of sheets, at the zoom they are looked at (ZoomBox.tsx). */
+.zoom-box {
+  position: relative;
+  margin: 0 auto 40px;
+  flex: none;
+}
 .paper-stack,
 .ink-stack {
   position: relative;
-  margin: 0 auto 40px;
+  margin: 0;
   flex: none;
 }
 .sheet {
@@ -1523,9 +1530,104 @@ kbd {
   font-size: 15px;
   min-width: 220px;
 }
+.phrase-given {
+  font-size: 22px;
+  letter-spacing: 0.02em;
+  padding: 2px 2px 0;
+}
+.quick-start {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.quick-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.quick-head p {
+  margin: 0;
+}
+.quick-lines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.quick-line {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 999px;
+  padding: 3px 12px;
+  cursor: pointer;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.quick-line.done {
+  color: inherit;
+  box-shadow: inset 0 -2px 0 var(--ok);
+}
+.quick-line.on {
+  background: var(--accent);
+  color: var(--accent-text);
+  border-color: var(--accent);
+}
+.quick-progress {
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--line) 60%, transparent);
+  overflow: hidden;
+}
+.quick-progress .progress-fill {
+  height: 100%;
+}
+.quick-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.quick-summary h3 {
+  margin: 8px 0 0;
+}
+.quick-summary p {
+  margin: 0;
+}
+.quick-summary .char-grid {
+  grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
+}
 .phrase-canvas {
   position: relative;
   width: 100%;
+}
+.align-results {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 18px;
+}
+.cut-line {
+  border: 1px solid var(--line, rgba(0, 0, 0, 0.12));
+  border-radius: 10px;
+  padding: 6px 8px 4px;
+  background: var(--paper);
+}
+.cut-line.current {
+  border-color: var(--accent, #2f6fd6);
+}
+.cut-line-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.cut-line-head > span:first-child {
+  flex: 1;
+  opacity: 0.8;
+}
+.cut-line canvas {
+  display: block;
+  cursor: pointer;
+}
+.cut-failed {
+  color: #d0302a;
 }
 .canvas-hint {
   position: absolute;
@@ -3622,8 +3724,13 @@ line.guide.dashed {
   cursor: pointer;
 }
 @media print {
+  .zoom-box {
+    width: auto !important;
+    height: auto !important;
+    margin: 0 !important;
+  }
   .ink-stack {
-    zoom: 1 !important;
+    transform: none !important;
   }
 }
 /* A word of a note that may be a Roman numeral: dotted; as a numeral, upright like the sticks it becomes. */
@@ -3938,4 +4045,562 @@ line.guide.dashed {
 }
 .side-editor-open .doc-main {
   padding-left: calc(var(--side-editor-w, 400px) + 40px);
+}
+
+/* ======================================================================
+   The app's own parts (src/ui/kit.tsx): «?», big choice buttons, windows,
+   messages — and the motion that makes things appear instead of popping in.
+   ====================================================================== */
+:root {
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --fast: 140ms;
+  --calm: 220ms;
+}
+@keyframes hb-fade {
+  from { opacity: 0; }
+}
+/* Everything appears by a plain fade: no sliding, no growing. */
+@keyframes hb-rise {
+  from { opacity: 0; }
+}
+@keyframes hb-drop {
+  from { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+}
+/* Buttons answer the pointer softly. */
+.btn,
+.segmented button,
+.seg button,
+.pill button,
+.menu-items > button,
+.web-menu summary,
+.window-buttons button,
+.link-btn {
+  transition: background-color var(--fast) var(--ease), border-color var(--fast) var(--ease), color var(--fast) var(--ease), opacity var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
+}
+/* Menus, popovers and the help windows appear instead of popping in. */
+details[open] > .menu-items {
+  animation: hb-drop var(--fast) var(--ease);
+}
+.popover,
+.exports-panel {
+  animation: hb-rise var(--fast) var(--ease);
+}
+.sketch-help-backdrop {
+  animation: hb-fade var(--calm) var(--ease);
+}
+.sketch-help-backdrop > * {
+  animation: hb-rise var(--calm) var(--ease);
+}
+
+/* ---------- «?» ---------- */
+.help-q {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font: 600 11px/1 system-ui, sans-serif;
+  cursor: pointer;
+  vertical-align: middle;
+  transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease), border-color var(--fast) var(--ease);
+}
+.help-q:hover,
+.help-q.on {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.help-q.on {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.help-card {
+  position: fixed;
+  z-index: 300;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 16px));
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  font: 12.5px/1.5 system-ui, sans-serif;
+  animation: hb-rise var(--fast) var(--ease);
+}
+.help-card p {
+  margin: 0;
+}
+.help-card p + p,
+.help-card p + dl {
+  margin-top: 6px;
+}
+.help-card dl {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.help-card dt {
+  display: inline;
+  font-weight: 600;
+}
+.help-card dt::after {
+  content: ' — ';
+  font-weight: 400;
+}
+.help-card dd {
+  display: inline;
+  margin: 0;
+}
+
+/* ---------- settings: name, «?», value; big buttons ---------- */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 12px;
+  font: 13px system-ui, sans-serif;
+}
+.field-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 18px;
+}
+.field-name {
+  color: var(--text);
+}
+.field-value {
+  margin-left: auto;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.field-foot {
+  display: flex;
+  justify-content: flex-end;
+}
+.field .range {
+  width: 100%;
+  margin: 0;
+}
+.group-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 10px;
+  font: 600 12px system-ui, sans-serif;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.choice {
+  display: grid;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--line) 55%, transparent);
+}
+.choice.multi {
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+}
+.choice button {
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text);
+  font: 13px system-ui, sans-serif;
+  text-align: center;
+  cursor: pointer;
+  transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
+}
+.choice.small button {
+  min-height: 28px;
+  padding: 4px 8px;
+  font-size: 12.5px;
+}
+.choice button:hover:not(:disabled):not(.on) {
+  background: color-mix(in srgb, var(--panel) 70%, transparent);
+}
+.choice button.on {
+  background: var(--panel);
+  color: var(--accent);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.choice button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+.toggle {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 38px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  font: 13px/1.35 system-ui, sans-serif;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--fast) var(--ease), border-color var(--fast) var(--ease);
+}
+.toggle:hover:not(:disabled) {
+  border-color: var(--guide-strong);
+}
+.toggle.on {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.toggle:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.toggle-label {
+  flex: 1;
+}
+.toggle-knob {
+  flex: none;
+  position: relative;
+  width: 32px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--line);
+  transition: background-color var(--calm) var(--ease);
+}
+.toggle-knob::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--panel);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: transform var(--calm) var(--ease);
+}
+.toggle.on .toggle-knob {
+  background: var(--accent);
+}
+.toggle.on .toggle-knob::after {
+  transform: translateX(14px);
+}
+
+/* ---------- windows ---------- */
+.modal-shade {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(20, 22, 30, 0.42);
+  animation: hb-fade var(--calm) var(--ease);
+}
+.modal {
+  display: flex;
+  flex-direction: column;
+  max-height: min(88vh, 1000px);
+  border-radius: 16px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  font: 14px/1.45 system-ui, sans-serif;
+  animation: hb-rise var(--calm) var(--ease);
+}
+.modal-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 20px 0;
+}
+.modal-head h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.modal-x {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-right: -6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease);
+}
+.modal-x:hover {
+  background: color-mix(in srgb, var(--line) 70%, transparent);
+  color: var(--text);
+}
+.modal-body {
+  overflow-y: auto;
+  padding: 14px 20px 20px;
+}
+.modal-foot {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 0 20px 20px;
+}
+.modal-foot.inline {
+  padding: 6px 0 0;
+}
+.ask-text {
+  margin: 0 0 14px;
+  white-space: pre-line;
+}
+.btn.big {
+  min-height: 38px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  font-size: 13.5px;
+}
+.btn.danger {
+  background: var(--red);
+  border-color: var(--red);
+  color: #fff;
+}
+.btn.danger:hover:not(:disabled) {
+  border-color: var(--red);
+  filter: brightness(1.06);
+}
+.button-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 4px;
+}
+/* Sliders everywhere: the app's accent, full width. */
+input[type='range'] {
+  accent-color: var(--accent);
+}
+.status-line {
+  margin: 0;
+  font: 12.5px system-ui, sans-serif;
+  color: var(--muted);
+}
+/* «Лист»: the same parts in one column, everything as wide as the menu. */
+.page-menu {
+  width: 300px;
+  gap: 4px !important;
+}
+.page-menu .field,
+.page-menu .toggle-row {
+  margin-bottom: 8px;
+}
+.margin-sliders .field {
+  margin: 0;
+}
+.page-menu-foot {
+  flex-direction: column;
+  align-items: stretch !important;
+}
+.page-menu-foot .toggle-row {
+  margin: 0;
+}
+.numbering-row .toggle-row {
+  flex: 1;
+}
+.blank-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.blank-name > span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.blank-settings .button-pair .btn {
+  white-space: normal;
+}
+.draw-pen .field,
+.draw-pen .toggle-row {
+  margin: 0;
+}
+.draw-pen-sliders .field {
+  margin: 0;
+  font-size: 12.5px;
+}
+/* Fading out before going away (windows, «?», messages). */
+@keyframes hb-out {
+  to { opacity: 0; }
+}
+.modal-shade.leaving,
+.help-card.leaving {
+  animation: hb-out 140ms var(--ease) forwards;
+  pointer-events: none;
+}
+.modal-shade.leaving .modal {
+  animation: none;
+}
+.desk-done-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.desk-done-row .btn {
+  flex: 1;
+}
+.desk-section .field,
+.desk-section .toggle-row {
+  margin-bottom: 10px;
+}
+.desk-section .btn.wide + .btn.wide {
+  margin-top: 6px;
+}
+.desk-stages .field {
+  margin: 0;
+}
+.desk-brush {
+  width: 220px;
+  padding: 4px;
+}
+/* A menu command with its «?» at the right edge. */
+.menu-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 8px;
+  border-radius: 7px;
+  transition: background-color var(--fast) var(--ease);
+}
+.menu-row:hover:has(> button:not(:disabled)) {
+  background: color-mix(in srgb, var(--line) 50%, transparent);
+}
+.menu-row > button {
+  flex: 1;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 7px;
+  font: inherit;
+  cursor: pointer;
+}
+.menu-row > button strong {
+  font-weight: 500;
+}
+.menu-row > button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+/* The neural-net window on the shared Modal: the body scrolls as one, the steps in a column. */
+.modal.ask-dialog .modal-body {
+  padding: 8px 20px 20px;
+}
+.modal.ask-dialog .ask-body {
+  padding: 0;
+  overflow: visible;
+}
+.ask-steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ask-steps li > .btn {
+  flex: 1;
+}
+.ask-steps li > span {
+  margin: 0;
+  flex: 1;
+}
+.with-help {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.toggle.disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.toggle-label {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+/* «Лист»: switches first, in reading order, then the ink, then «по умолчанию». */
+.page-menu-foot .numbering-row {
+  order: 0;
+}
+.page-menu-foot .swatches {
+  padding-top: 4px;
+}
+/* Several on/off buttons: rows fill the width, so a short last row is not left with a hole. */
+.choice.multi {
+  display: flex;
+  flex-wrap: wrap;
+}
+.choice.multi button {
+  flex: 1 1 calc(33% - 4px);
+}
+.toggle {
+  border-color: color-mix(in srgb, var(--muted) 35%, transparent);
+}
+.help-card {
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line));
+  background: color-mix(in srgb, var(--panel) 92%, var(--accent));
+}
+.menu-row > button {
+  white-space: nowrap;
+}
+/* «Недавние» floats over the desk instead of taking a column of its own: a zoomed sheet scrolls
+   on under it (and under the tabs) instead of being cut off by an empty strip at the left. */
+@media screen {
+  .documents .recents {
+    position: absolute;
+    left: 0;
+    top: 0;
+  }
+  .documents .doc-main {
+    padding-left: calc(230px + 40px);
+  }
+}
+/* Switching «Документы» ↔ «Почерк»: the old page fades out, the new one fades in. */
+.page-fade {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  animation: hb-fade var(--calm) var(--ease);
+}
+.page-fade.leaving {
+  animation: hb-out 120ms var(--ease) forwards;
+  pointer-events: none;
+}
+/* Whatever is put in place of something else (another document, step, part) fades in. */
+.fade-in {
+  animation: hb-fade var(--calm) var(--ease);
 }

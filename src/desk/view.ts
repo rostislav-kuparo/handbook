@@ -49,12 +49,31 @@ export function useViewInput(el: RefObject<HTMLElement | null>, w: number, h: nu
       c.view = clampView(v, c.w, c.h, c.maxZ);
       c.onView(c.view);
     };
+    // The zoom glides to where the wheel and the keys send it, round the point they were aimed at.
+    let goal: { z: number; cx: number; cy: number } | null = null;
+    let raf = 0;
+    const glide = () => {
+      raf = 0;
+      if (!goal) return;
+      const v = clampView(now.current.view, now.current.w, now.current.h, now.current.maxZ);
+      const left = goal.z / v.z;
+      const done = Math.abs(Math.log(left)) < 0.004;
+      set(zoomAround(v, done ? left : Math.pow(left, 0.22), goal.cx, goal.cy));
+      if (done) goal = null;
+      else raf = requestAnimationFrame(glide);
+    };
+    const zoomBy = (k: number, cx: number, cy: number) => {
+      const c = now.current;
+      const from = goal?.z ?? clampView(c.view, c.w, c.h, c.maxZ).z;
+      goal = { z: Math.min(Math.max(1, c.maxZ), Math.max(1, from * k)), cx, cy };
+      if (!raf) raf = requestAnimationFrame(glide);
+    };
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
       const r = target.getBoundingClientRect();
       // A notch of a wheel (~100) zooms by about 1.2; a touchpad's small steps smoothly.
       const k = Math.exp(-Math.max(-300, Math.min(300, e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY)) * 0.0018);
-      set(zoomAround(clampView(now.current.view, now.current.w, now.current.h, now.current.maxZ), k, e.clientX - r.left, e.clientY - r.top));
+      zoomBy(k, e.clientX - r.left, e.clientY - r.top);
     };
     const keys = (e: KeyboardEvent) => {
       if (e.code === 'Space' && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) space.current = e.type === 'keydown';
@@ -65,7 +84,11 @@ export function useViewInput(el: RefObject<HTMLElement | null>, w: number, h: nu
       // Not the document's zoom behind the dialog too.
       e.preventDefault();
       e.stopPropagation();
-      set(k === 0 ? FIT : zoomAround(clampView(c.view, c.w, c.h, c.maxZ), k, c.w / 2, c.h / 2));
+      if (k === 0) {
+        // Back to the fit: a glide too, round the middle.
+        goal = null;
+        zoomBy(1 / clampView(c.view, c.w, c.h, c.maxZ).z, c.w / 2, c.h / 2);
+      } else zoomBy(k, c.w / 2, c.h / 2);
     };
     const blur = () => (space.current = false);
     target.addEventListener('wheel', wheel, { passive: false });
@@ -73,6 +96,7 @@ export function useViewInput(el: RefObject<HTMLElement | null>, w: number, h: nu
     window.addEventListener('keyup', keys, true);
     window.addEventListener('blur', blur);
     return () => {
+      cancelAnimationFrame(raf);
       target.removeEventListener('wheel', wheel);
       window.removeEventListener('keydown', keys, true);
       window.removeEventListener('keyup', keys, true);

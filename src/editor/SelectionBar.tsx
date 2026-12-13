@@ -1,5 +1,6 @@
 import type { Editor } from '@tiptap/react';
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { INK_COLORS } from './page';
 import { SIZE_STEPS } from './marks';
 
@@ -86,7 +87,8 @@ export function SelectionBar({ editor }: { editor: Editor | null }) {
   };
   const color = editor.getAttributes('inkColor').color as string | undefined;
 
-  return (
+  // On the page itself, not in the stack of sheets: a zoomed stack would carry a fixed bar along (see zoom.ts).
+  return createPortal(
     <div className="selection-bar no-print" style={box} onMouseDown={(e) => e.preventDefault()}>
       <button onClick={() => step(-1)} title="Мельче">
         A−
@@ -113,6 +115,7 @@ export function SelectionBar({ editor }: { editor: Editor | null }) {
       <button onClick={() => editor.chain().focus().unsetInkColor().run()} title="Цвет документа" disabled={!color}>
         ✕
       </button>
-    </div>
+    </div>,
+    document.body,
   );
 }

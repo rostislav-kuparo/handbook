@@ -19,8 +19,8 @@ export function LetterSettings() {
       {LETTERS.map((s) => (
         <Slider key={s.key} s={s} style={style} />
       ))}
-      <Check k="interpolate" label="Придумывать новые варианты по выученной модели" style={style} />
-      <Check k="derive" label="Достраивать недостающие: й, ё, О, С, латиница, знаки" style={style} />
+      <Check k="interpolate" label="Новые варианты по модели" help="Придумывать новые варианты букв по модели, выученной на ваших." style={style} />
+      <Check k="derive" label="Достраивать недостающие" help="Из написанных букв собираются й, ё, О, С, латиница и знаки." style={style} />
       <p className="build-status">
         {error ? (
           <span className="error">Ошибка сборки: {error}</span>

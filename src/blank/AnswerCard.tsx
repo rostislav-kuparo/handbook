@@ -1,3 +1,4 @@
+import { Help } from '../ui/kit';
 // What a pasted answer did: the tasks laid out, what went wrong (with a
 // request to mend it), and how the net read the printed points — those are
 // shown on the blank too while the card is open.
@@ -21,8 +22,9 @@ export function AnswerCard({ report, onClose }: { report: AnswerReport; onClose:
           ✕
         </button>
       </header>
-      <p className="muted small">
-        Блоков: {report.blocks}. {report.problems.length ? `Ошибок: ${report.problems.length}.` : 'Ошибок нет.'} Ctrl+Z убирает всю вставку.
+      <p className="status-line with-help">
+        Блоков: {report.blocks}. {report.problems.length ? `Ошибок: ${report.problems.length}.` : 'Ошибок нет.'}
+        <Help>Ctrl+Z убирает всю вставку.{report.names.length > 0 ? ' На бланке подписано, какую точку как назвала нейронка: проверьте, совпадает ли с печатью.' : ''}</Help>
       </p>
       <ul>
         {byTask.map((t) => (
@@ -42,7 +44,6 @@ export function AnswerCard({ report, onClose }: { report: AnswerReport; onClose:
           </li>
         ))}
       </ul>
-      {report.names.length > 0 && <p className="muted small">На бланке подписано, какую точку как назвала нейронка: проверьте, совпадает ли с печатью.</p>}
       {report.problems.length > 0 && (
         <button
           className="btn small primary"
