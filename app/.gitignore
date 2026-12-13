@@ -1,0 +1,5 @@
+node_modules/
+dist/
+release/
+# lines glued from real handwriting, for testing only
+public-test-lines.json

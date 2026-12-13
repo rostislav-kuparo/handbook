@@ -1,0 +1,76 @@
+{
+  "name": "handbook2",
+  "productName": "Handbook",
+  "private": true,
+  "version": "2.0.0-alpha.1",
+  "description": "Handbook 2: your handwriting writes for you",
+  "main": "electron/main.cjs",
+  "type": "module",
+  "scripts": {
+    "wasm": "node ../scripts/prepare.mjs --force-wasm",
+    "dev": "node scripts/dev.mjs",
+    "web": "vite --port 5175 --strictPort",
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run",
+    "start": "electron .",
+    "dist": "npm run build && electron-builder --win nsis --x64"
+  },
+  "devDependencies": {
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@fontsource/onest": "^5.3.2",
+    "@fontsource/unbounded": "^5.3.1",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "happy-dom": "^21.0.4",
+    "pdfjs-dist": "^6.5.438",
+    "prosemirror-commands": "^1.7.2",
+    "prosemirror-history": "^1.5.3",
+    "prosemirror-keymap": "^1.2.3",
+    "prosemirror-model": "^1.25.13",
+    "prosemirror-state": "^1.4.4",
+    "prosemirror-view": "^1.44.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "~6.0.3",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  },
+  "build": {
+    "appId": "app.handbook.two",
+    "productName": "Handbook 2",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "electron/**",
+      "dist/**",
+      "package.json"
+    ],
+    "win": {
+      "icon": "../src-tauri/icons/icon.ico",
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "Handbook 2",
+      "uninstallDisplayName": "Handbook 2"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "rostislav-kuparo",
+        "repo": "handbook",
+        "releaseType": "prerelease"
+      }
+    ]
+  },
+  "author": "Handbook",
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  }
+}
